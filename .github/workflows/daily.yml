@@ -1,0 +1,45 @@
+name: Daily regional forecast
+on:
+  workflow_dispatch:
+  schedule:
+    # IST 08:15, 08:45, 09:15, 09:35. Only the first eligible run is saved.
+    - cron: '45 2,3 * * *'
+    - cron: '15 3 * * *'
+    - cron: '5 4 * * *'
+    # IST 15:45, 17:45, 20:45. Reconcile IEX actuals for pending forecasts.
+    - cron: '15 10,12,15 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: regional-forecast
+  cancel-in-progress: false
+jobs:
+  daily:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read public issue history
+        run: |
+          if git ls-remote --exit-code origin refs/heads/daily; then
+            git fetch origin refs/heads/daily
+            git worktree add --detach "$RUNNER_TEMP/record" FETCH_HEAD
+          else
+            git worktree add --orphan -b daily "$RUNNER_TEMP/record"
+          fi
+      - name: Issue and score
+        run: |
+          result=0
+          node tools/daily.cjs "$RUNNER_TEMP/record/monitor.json" || result=$?
+          if [ "$result" = 1 ]; then exit 1; fi
+          cd "$RUNNER_TEMP/record"
+          git add -- monitor.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update forecast record"
+            git push origin HEAD:refs/heads/daily
+          fi
+          exit "$result"

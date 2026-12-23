@@ -1,0 +1,56 @@
+// Runs under GitHub Actions. Only new on-time forecasts and aggregate errors are shared.
+const fs=require('node:fs'),zlib=require('node:zlib');
+const E=require('../docs/engine.js'),F=require('../docs/feed.js'),L=require('../docs/live.js'),U=require('../docs/public.js');
+function weights(){
+ return U.open(JSON.parse(zlib.gunzipSync(fs.readFileSync('docs/model/regional-v1.json.gz'))))
+}
+function update(board,data,pack,stamp){
+ const {D}=data;
+ let result='waiting';
+ if(!board.runs[D]&&data.pairRows&&F.onTime(D,data.fetched)){
+  const forecast=F.record(data,pack);
+  const done=stamp();
+  if(forecast.kind==='pair'&&forecast.type==='Issued'&&F.onTime(D,done)){
+   board.runs[D]={curve:forecast.curve,fetched:done};
+   result='issued'
+  }
+ }
+ for(const [d,r] of Object.entries(board.runs)){
+  const actual=d===D?data.actual?.[d]:data.dam?.[d],prev=data.dam?.[E.day(d,-1)];
+  if(!r.score&&E.validDay(actual)&&E.validDay(prev)){
+   r.score=U.score(r.curve,actual.map(x=>x[0]),prev.map(x=>x[0]));
+   r.scored=stamp()
+  }
+ }
+ for(const [d,h] of Object.entries(pack.context.history)){
+  if(h.collected&&d<=D){
+   const {m,net,peak,proxy,wide}=h;
+   board.history[d]={m,net,peak,proxy,wide}
+  }
+ }
+ for(const d of Object.keys(board.history))if(d<E.day(D,-301))delete board.history[d];
+ for(const h of Object.values(board.history))delete h.p;
+ board.checked=stamp();board.delivery=D;
+ board.status=board.runs[D]?.score?'scored':board.runs[D]?'issued':F.onTime(D,board.checked)?'waiting':'no-issue';
+ return U.validate(board)
+}
+async function main(file){
+ const now=()=>new Date().toISOString(),D=E.day(E.dateIST(),1);
+ const board=fs.existsSync(file)?U.validate(JSON.parse(fs.readFileSync(file))):{version:'pair-01',history:{},runs:{}};
+ const pack=weights();
+ U.sync(pack,board);
+ const data=await F.load(D);
+ if(!data.dam)throw Error('Prior auctions unavailable');
+ let problem;
+ if(!board.runs[D]&&(!pack.context.history[D]||F.onTime(D,now()))){
+  try{await L.extend(data,pack,null)}catch(e){problem=e.message}
+ }
+ data.fetched=now();
+ if(E.day(E.dateIST(),1)!==D)throw Error('Date changed');
+ update(board,data,pack,now);
+ console.log({delivery:D,status:board.status,checked:board.checked,scored:Object.values(board.runs).filter(r=>r.score).length,missing:Object.keys(data.errors),problem});
+ fs.writeFileSync(file,JSON.stringify(board));
+ if(problem||data.errors.actual||board.status==='waiting')process.exitCode=2
+}
+if(require.main===module)main(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1});
+module.exports={weights,update};

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5f7fa">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://www.iexindia.com https://previous-runs-api.open-meteo.com https://raw.githubusercontent.com/Deducinnamoroll/Grid-Sentinel/main/Dataset/; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/Koosh0610/power-monitor/daily/ https://www.iexindia.com https://previous-runs-api.open-meteo.com https://raw.githubusercontent.com/Deducinnamoroll/Grid-Sentinel/main/Dataset/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Gridline · India power forecast</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,10 +13,10 @@
 <nav><a href="#forecast">Forecast</a><a href="#performance">Performance</a><a href="#sources">Data sources</a></nav>
 <div class="tools"><span id="clock"></span><button id="refresh" aria-label="Refresh market data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-1.6 6M20 4v7h-7"/></svg><span>Refresh</span></button></div>
 </div></header>
-<main class="wrap"><div id="notice" role="status" hidden></div><div id="view"><section class="card empty">Loading the market monitor…</section></div>
+<main class="wrap"><div id="notice" role="status" hidden></div><div id="view"><section class="card empty">Loading the regional ensemble and market data…</section></div>
 <footer><span>Gridline &nbsp; / &nbsp; India power markets</span><span>All times IST · Data from <a href="https://www.iexindia.com/market-data/day-ahead-market/market-snapshot" target="_blank" rel="noreferrer">IEX</a> and <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · GFS, interpolated and aggregated · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></span></footer></main>
 <input type="file" id="importModel" accept=".json" hidden>
 <noscript>Enable JavaScript to run the local forecast.</noscript>
 <!--PRIVATE-->
-<script src="engine.js"></script><script src="pair.js"></script><script src="regional.js"></script><script src="features.js"></script><script src="feed.js"></script><script src="live.js"></script><script src="app.js"></script>
+<script src="engine.js"></script><script src="pair.js"></script><script src="regional.js"></script><script src="features.js"></script><script src="feed.js"></script><script src="live.js"></script><script src="public.js"></script><script src="app.js"></script>
 </body></html>

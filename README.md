@@ -1,6 +1,6 @@
 # Gridline • India day-ahead power monitor
 
-Gridline forecasts the national IEX conventional day-ahead clearing price for all 96 quarter-hours of tomorrow in Indian Standard Time. Open **Forecast** to inspect a curve or export CSV. **Performance** keeps on-time runs, late previews and retrospective tests separate. **Data sources** shows availability, offers a local model import, and exports the browser's forecast log.
+Gridline forecasts the national IEX conventional day-ahead clearing price for all 96 quarter-hours of tomorrow in Indian Standard Time. Open **Forecast** to inspect a curve or export CSV. **Performance** keeps on-time runs, late previews and retrospective tests separate. **Data sources** shows availability, links to the public ensemble, and exports the browser's forecast log.
 
 ## Run the site
 
@@ -10,25 +10,36 @@ Serve only the static directory from this repository.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the local site](http://127.0.0.1:8000/). It has no build step, analytics, API keys, external scripts or server-side inference. On a fresh browser, the reference curve is the median price at the same time one, two and seven days earlier. It has no uncertainty estimates. This is a research tool. Verify market rules, provider access terms and forecast reliability before relying on it.
+Open [the local site](http://127.0.0.1:8000/) or [the live monitor](https://koosh0610.github.io/power-monitor/). The browser automatically loads the [regional model](docs/model/regional-v1.json.gz) and computes all 96 prices from the available inputs. The compressed file is about 10 MB. It contains the selected LightGBM and transformer weights, upstream coefficients, normalization and calendar data, 300 days of derived matching inputs, and aggregate backtest scores. Raw snapshots, personal browser logs and the full historical forecast archive are excluded.
 
-If you have a trusted Gridline model file, choose **Data sources → Import model** and select **ensemble.json** for the regional pair. The private Gridline.html already contains the ensemble. The older model.json runs only the smaller portable forecast. Imported weights are stored in IndexedDB. Forecasts are stored in localStorage. These are origin-specific, readable by code on that origin, and may be cleared. A different browser or device starts a separate record. Export the log periodically. Use a dedicated trusted origin or the private offline file for sensitive data. Clearing site data removes the browser copy.
+## Daily forecast and errors
+
+[Scheduled performance](https://koosh0610.github.io/power-monitor/#performance) · [Data sources](https://koosh0610.github.io/power-monitor/#sources) · [Workflow runs](https://github.com/Koosh0610/power-monitor/actions/workflows/daily.yml)
+
+| IST on the day before delivery | Operation |
+|---|---|
+| 08:15, 08:45, 09:15, 09:35 | Save the first complete on-time ensemble forecast before results are available. The deadline is 10:00. |
+| 15:45, 17:45, 20:45 | Check IEX for all 96 actuals, score the locked forecast and reconcile pending dates. |
+
+These are scheduled starts. GitHub queues, publication timing and the public feed cache can delay results. Look around 10:00 for the next-day forecast and 16:00 for the first error check. The browser can be closed. GitHub Actions publishes new forecast curves, derived matching state and summary errors on a separate daily branch. The page prioritizes those locked curves. The job uses the built-in repository token. It does not need a personal access token. As with any scheduled job, monitor failures and periods of inactivity.
+
+The **Scheduled forecasts** view reports MAE, RMSE, bias and previous-day baseline error in paise/kWh. Choose a date for its forecast and available actuals. Raw actuals and prior prices are queried from IEX in the browser for recent days. Use **Historical backtest** to see separate retrospective results. The main 488-day MAE was 41.16, followed by 40.41 on 53 later days. Neither value measures live accuracy. Missing forecasts, delayed previews and reconstructions never enter the scheduled series.
 
 ## GitHub Pages
 
 1. Review `git ls-files` and the history before pushing to a repository you control. Keep all private files out of Git. The public root is **docs/**. Relative asset URLs support project subpaths.
 2. In **Settings → Pages**, select **Deploy from a branch**, choose **main** and **/docs**, then save. See the [GitHub Pages publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-3. Open the resulting website in a clean browser. Check the reference curve and the input status. Test from the deployed origin because providers can change cross-origin access. Keep the private model local.
+3. Open the resulting website in a clean browser. Check the regional ensemble curve and the input status. Test from the deployed origin because providers can change cross-origin access. Keep personal logs local.
 
-Treat the site as public unless you have verified access restrictions. A private source repository alone does not guarantee a private site. GitHub project paths on the same host share browser storage. Never put keys, exports, embedded private HTML, model weights or snapshots under `docs/`. The private directory is ignored by Git. Anyone who receives the self-contained HTML can read its model and history. The page contacts the feed operators directly with dates, locations and ordinary network metadata. Its code never posts model weights, forecasts or history.
+Treat the site as public unless you have verified access restrictions. A private source repository alone does not guarantee a private site. GitHub project paths on the same host share browser storage. Never put keys, exports, embedded private HTML or raw snapshots under `docs/`. The private directory is ignored by Git. Anyone who receives the self-contained HTML can read its model and history. The page contacts the feed operators directly with dates, locations and ordinary network metadata. Its code never posts model weights, forecasts or history.
 
 ## Regional ensemble
 
-The private build runs the selected research models entirely on the device. The point forecast averages the LightGBM ceiling model and a three-seed mean of transformer prices. Each network has two residual convolutions followed by four attention layers. The 12 conditional quantiles and networks use 146 features. The ceiling classifier uses the first 113. The chart band and ceiling probability are specific to LightGBM. The saved CSV shows both component prices for new full runs. Historical archive entries retain the ensemble point and ceiling probability.
+The browser runs the selected research models entirely on the device. The point forecast averages the LightGBM ceiling model and a three-seed mean of transformer prices. Each network has two residual convolutions followed by four attention layers. The 12 conditional quantiles and networks use 146 features. The ceiling classifier uses the first 113. The chart band and ceiling probability are specific to LightGBM. The saved CSV shows both component prices for new full runs. Private historical archive entries retain the ensemble point and ceiling probability.
 
 The feature builder uses 300 prior days of same-block comparisons and up to 180 earlier daily shapes. It reconstructs demand for 32 reporting groups, five regional evening peaks, wind and solar profiles and regional net load. Three additional weather requests use archived forecasts at nominal 48 and 72 hour leads. These are cached by delivery day in the tab. Grid inputs include the daily, state and SCADA CSVs from [Grid-Sentinel](https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset). The page fetches them when its local history lacks the required D−3 date. It excludes newer reports from features. Each grid refresh can transfer about 19 MB before compression. GRID-INDIA data via Deducinnamoroll is normalized, aggregated and transformed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-The initial private bundle has dated history. New matching inputs are stored in IndexedDB. The browser can rebuild up to 14 missing days if feeds are available. For longer gaps or dates beyond the included calendar, refresh the offline research history and rebuild the bundle. Keep this page visible for automatic checks. A missing upstream input triggers a saved-data warning or a labeled portable preview. Only full ensemble runs can qualify for the ensemble on-time record. A reference-only public page needs the trusted bundle before running the ensemble. No model is committed here.
+The hosted model starts with a frozen set of matching vectors. The public daily record extends it as new data arrives. The browser also saves new inputs in IndexedDB and can recover up to 14 missed days. Longer gaps or dates beyond the included calendar require refreshing the historical inputs. A missing report triggers a warning and the public site can show a same-block reference from one, two and seven days earlier. Only complete regional forecasts count. The separate offline build also contains smaller portable fallback models.
 
 ## What updates at runtime
 
@@ -39,16 +50,16 @@ The initial private bundle has dated history. New matching inputs are stored in 
 | [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api) | GFS at a nominal 72-hour lead, six cities and four renewable sites | Three UTC dates provide two IST days. Temperature, humidity, 80 m wind and shortwave radiation are combined into block features. |
 | IEX DAM for delivery day D | Separate check for publication | Any published block prevents issuance. All 96 prices are required to score a day. |
 
-The smaller portable fallback uses 97 inputs. Missing base weather or RTM invokes the 54-input DAM-only preview. Each portable model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. The range is an estimate and coverage can fall below 80%. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
+The optional private portable fallback uses 97 inputs. Missing base weather or RTM invokes the 54-input DAM-only preview. Each portable model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. The range is an estimate and coverage can fall below 80%. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
 
-Refresh runs on opening, manually and every 15 minutes while visible. Keep the browser awake in the foreground between **08:00 and 10:00 IST on D−1**. The first fresh full-model run in that window with a successful unpublished-result check is frozen. Fresh refreshes reconcile subsequent actuals, including recent missed results from the 28-day history. Cached snapshots, partial models, replays and late previews cannot enter the on-time score. Device time and local storage are user-controlled. These logs are for personal evaluation. Static hosting cannot run this page on a schedule when the browser is closed.
+The page refreshes every 15 minutes while visible, on opening and on demand. Browser records are local and separate from the shared daily job. Model predictions use an assumed ₹10/kWh ceiling. Verify market rules, data rights and accuracy before operational use.
 
 ## Verification and optional private build
 
 Run the public tests with a current Node.js installation.
 
 ```sh
-node --test tests/engine.test.cjs
+node --test tests/engine.test.cjs tests/published.cjs
 ```
 
 For the private workflow use an independent working copy. Rebuilding replaces generated private artifacts. With an existing model and snapshot, run `node tools/pack.cjs` to build `private/Gridline.html`. The single file opens directly in a browser, carries an offline snapshot and attempts live refresh. To replace the snapshot, run `node tools/grab.cjs` with curl and network access when all inputs are available.
@@ -74,8 +85,10 @@ Keep the original research tree alongside this repository. The export script use
 python3 tools/ensemble.py
 node tests/pair.cjs
 node tools/grab.cjs
-node --test tests/engine.test.cjs tests/live-pair.cjs
+node --test tests/engine.test.cjs tests/published.cjs tests/live-pair.cjs
 node tools/pack.cjs
 ```
 
 The parity test needs the two temporary binary arrays generated by the exporter. The snapshot step needs public feeds and locally available grid history for that date. Rebuild only in a working copy. Preserve historical issue files. The scripts are scoped to the frozen research panel. They do not install a scheduler.
+
+To regenerate the compressed public model from an authorized copy of the selected private model, run `node tools/public-model.cjs`. Verify the allowlisted fields and benchmark before release. The public release omits the private fallback and raw grid extracts.

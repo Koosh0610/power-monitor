@@ -24,7 +24,7 @@ const Live=(()=>{
  }
  function parse(files,c,D){
   const last=day(D,-3),grid={},state={},scada={};
-  const fields=Object.keys(Object.values(c.grid).at(-1));
+  const fields=c.gridFields||Object.keys(Object.values(c.grid).at(-1));
   table(files[0],day(D,-390),last,(d,get,num)=>{
    if(grid[d])throw Error('Duplicate report');
    grid[d]=Object.fromEntries(fields.map(k=>[k,num(k)]))
