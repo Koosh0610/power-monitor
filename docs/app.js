@@ -14,7 +14,7 @@ const tag=(s,c='')=>'<span class="pill '+c+'">'+s+'</span>';
 const badge=r=>tag(r.type,r.type==='Issued'?'green':r.type==='Replay'?'':'amber');
 const mode=()=>['performance','sources'].includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
 let db,model=window.GRID_PACK||null,cache=window.GRID_CACHE||null,log={},selected=target(),block=52,follow=true,filter='all',period='Issued',busy=false,storageOK=true,stale=false,refreshAt='',err='',lockHover=false;
-const layer={forecast:true,previous:false,external:true,band:true,actual:true};
+const layer={forecast:true,external:true,band:true,actual:true};
 const key='gridline.v1';
 const paired=()=>model?.version==='pair-01';
 let pairProblem='',queuedRefresh=false;
@@ -32,10 +32,9 @@ async function publicHistory(){
 function issuedRecord(d){
  const r=board?.runs[d];
  if(!r)return;
- const older=cache?.dam?.[E.day(d,-1)],rows=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
- const previous=E.validDay(older)?older.map(a=>a[0]):log[d]?.previous;
+ const rows=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
  const actual=E.validDay(rows)?rows.map(a=>a[0]):log[d]?.actual;
- return {type:'Issued',kind:'pair',shared:true,fetched:r.fetched,curve:r.curve,previous:previous||Array(96).fill(null),actual:actual||null}
+ return {type:'Issued',kind:'pair',shared:true,fetched:r.fetched,curve:r.curve,actual:actual||null}
 }
 
 function note(msg){$('notice').textContent=msg;$('notice').hidden=!msg}
@@ -153,15 +152,15 @@ async function monitorData(){
 }
 function replayRecord(d){
  if(!recon[d]||d>target())return null;
- const older=cache?.dam?.[E.day(d,-1)],actual=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
- return {kind:'pair',type:'Replay',curve:recon[d].curve,previous:E.validDay(older)?older.map(x=>x[0]):Array(96).fill(null),actual:E.validDay(actual)?actual.map(x=>x[0]):null}
+ const actual=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
+ return {kind:'pair',type:'Replay',curve:recon[d].curve,actual:E.validDay(actual)?actual.map(x=>x[0]):null}
 }
 function navDate(){
  const week=pastWeek();
  if(!week.includes(selected))week.unshift(selected);
- return '<section class="card week" aria-label="Delivery days">'+week.map(d=>{
+ return '<section class="week" aria-label="Delivery days">'+week.map(d=>{
   const data=recordFor(d),label=d===today()?'Today':d===target()?'Tomorrow':'';
-  return '<button class="daychip '+(label==='Tomorrow'?'nextday ':'')+(d===selected?'selected':'')+'" data-day="'+d+'" aria-pressed="'+(selected===d)+'" '+(!data?'disabled title="No Gridline forecast available"':'')+'><small>'+label+'</small>'+shortName(d)+'</button>'
+  return '<button class="daychip '+(label==='Tomorrow'?'nextday ':'')+(d===selected?'selected':'')+'" data-day="'+d+'" aria-pressed="'+(selected===d)+'" '+(!data?'disabled title="No Gridline forecast available"':'')+'><small>'+(label||shortName(d).split(' ')[0])+'</small><b>'+d.slice(8)+' '+fmt(d).split(' ')[1]+'</b></button>'
  }).join('')+'</section>'
 }
 function showDay(d){
@@ -201,10 +200,10 @@ function below(r){
  let result='';
  if(rt?.some(Boolean)){
   const prices=rt.map(a=>a?.[0]??null),j=prices.findLastIndex(Number.isFinite);
-  result+='<section class="card section"><div class="row"><h2>Real-time market</h2><p>'+time(j)+' IST · ₹'+Math.round(prices[j]).toLocaleString('en-IN')+'/MWh</p></div><p>Latest published RTM price in teal'+(actual?' · Day-ahead clearing price in black':'')+' · ₹/MWh</p>'+smallTrend([prices,...(actual?[actual]:[])],['#008b83','#091921'],prices.map((_,i)=>i%12===0?E.hm(i):''))+'</section>'
+  result+='<section class="card section"><div class="row"><h2>Real-time market</h2><p>'+time(j)+' IST · ₹'+Math.round(prices[j]).toLocaleString('en-IN')+'/MWh</p></div><p>Published RTM price in green'+(actual?' · Day-ahead clearing price in navy':'')+' · ₹/MWh</p>'+smallTrend([prices,...(actual?[actual]:[])],['#008465','#263755'],prices.map((_,i)=>i%12===0?E.hm(i):''))+'</section>'
  }
  if(z){
-  result+='<section class="card section"><div class="row"><h2>Demand and renewable generation</h2><p>Gridline · '+fullName(selected)+'</p></div><div class="ribbon triple">'+mini('Demand forecast',Math.round(z.load).toLocaleString('en-IN'),'GWh')+mini('Solar forecast',Math.round(z.solar).toLocaleString('en-IN'),'GWh')+mini('Wind forecast',Math.round(z.wind).toLocaleString('en-IN'),'GWh')+'</div><div class="twotrends"><div><p>Daily demand · GWh</p>'+smallTrend([days.map(d=>recon[d].load)],['#7847ec'],h)+'</div><div><p>Solar in orange · Wind in teal · GWh</p>'+smallTrend(['solar','wind'].map(k=>days.map(d=>recon[d][k])),['#d67b21','#008b83'],h)+'</div></div><p>Reconstructed regional forecasts. These estimates use weather and lagged grid reports.</p></section>'
+  result+='<section class="card section"><div class="row"><h2>Demand and renewable generation</h2><p>Gridline · '+fullName(selected)+'</p></div><div class="ribbon triple">'+mini('Demand forecast',Math.round(z.load).toLocaleString('en-IN'),'GWh')+mini('Solar forecast',Math.round(z.solar).toLocaleString('en-IN'),'GWh')+mini('Wind forecast',Math.round(z.wind).toLocaleString('en-IN'),'GWh')+'</div><div class="twotrends"><div><p>Daily demand · GWh</p>'+smallTrend([days.map(d=>recon[d].load)],['#008465'],h)+'</div><div><p>Solar in orange · Wind in teal · GWh</p>'+smallTrend(['solar','wind'].map(k=>days.map(d=>recon[d][k])),['#d67b21','#008b83'],h)+'</div></div><p>Reconstructed regional forecasts. These estimates use weather and lagged grid reports.</p></section>'
  }
  return result
 }
@@ -212,48 +211,42 @@ function forecast(){
  const r=recordFor(selected);
  if(!r)return '<section class="card empty first"><h2>'+(busy?'Loading day-ahead prices…':'Waiting for market inputs')+'</h2><p>Regional ensemble · IEX India · 96 delivery blocks</p><a href="#sources">Check data sources →</a></section>';
  const a=comparisons[selected],s=F.summary(r),err=errorOf(a?.curve,r.actual);
- const state=selected===today()?' · Today':selected===target()?' · Tomorrow':'';
  const key=(k,t,c)=>'<button class="legend '+(!layer[k]?'off':'')+'" data-key="'+k+'" aria-pressed="'+!!layer[k]+'"><i class="sw '+c+'"></i>'+t+'</button>';
  const status=r.type==='Replay'?'Gridline replay · excluded from live MAE':r.type==='Issued'?(r.shared?'Scheduled forecast':'Local forecast')+' · '+stamp(r.fetched):r.type+' · excluded from live MAE';
- const left=s.mae==null?'Awaiting IEX prices':(r.type==='Replay'?'Gridline replay MAE <b>':'Gridline MAE <b>')+s.mae.toFixed(2)+'</b>'+(err==null?'':' <span>Arborum MAE</span> <b>'+err.toFixed(2)+'</b>')+' p/kWh';
- const facts= r.kind==='pair'?'Regional ensemble · 50/50':nameOf(r.kind);
- return navDate()+'<section class="card mainplot"><div class="row titleline"><div class="tit"><h1>Day-ahead price forecast</h1><span>'+fullName(selected)+state+'</span></div><button id="export" aria-label="Export selected day as CSV">'+icon('download')+'Export CSV</button></div>'+
- '<div class="row subline"><div class="switch"><button data-unit="m" class="'+(!perUnit?'active':'')+'">₹/MWh</button><button data-unit="k" class="'+(perUnit?'active':'')+'">₹/kWh</button></div><div class="comparison">'+left+'</div></div>'+
- '<div id="detail" class="ribbon"></div><div class="unit">'+priceLabel()+'</div>'+
- '<svg id="plot" class="plot" role="img" tabindex="0" aria-label="Gridline forecast, IEX actual and Arborum day-ahead price. Use left and right arrows to select a block."></svg>'+
+ const metricRow=(label,value)=>'<div class="reading"><span>'+label+'</span><strong>'+value.toFixed(2)+'</strong></div>';
+ const left='<div class="kicker">Daily MAE <span>p/kWh</span></div>'+(s.mae==null?'<p>Awaiting IEX prices</p>':metricRow(r.type==='Replay'?'Gridline replay':'Gridline',s.mae)+(err==null?'':metricRow('Arborum',err)));
+ const facts=r.kind==='pair'?'Regional ensemble · 50/50':nameOf(r.kind);
+ const range=r.curve[0][1]!=null;
+ return '<div class="row intro"><div class="tit"><div class="eyebrow">IEX &nbsp; / &nbsp; DAM &nbsp; / &nbsp; India</div><h1>Day-ahead prices</h1></div><button id="export" aria-label="Export selected day as CSV">'+icon('download')+'Export CSV</button></div>'+
+ navDate()+'<section class="card mainplot"><div class="plotgrid"><div class="panel">'+
+ '<div class="row titleline"><div><h2>'+fullName(selected)+'</h2><p>'+status+'</p></div><div class="switch"><button data-unit="m" aria-pressed="'+!perUnit+'">₹/MWh</button><button data-unit="k" aria-pressed="'+perUnit+'">₹/kWh</button></div></div>'+
+ '<div class="keys">'+key('forecast',r.kind==='reference'?'Reference':'Gridline','')+(r.actual?key('actual','IEX actual','actual'):'')+(a?key('external','Arborum','external'):'')+(range?key('band','80% price range','band'):'')+'</div>'+
+ '<svg id="plot" class="plot" role="img" tabindex="0" aria-label="Day-ahead prices in '+priceLabel()+'. Use left and right arrows to select a block."></svg>'+
  '<div class="scrub"><input aria-label="Delivery block" id="slider" min="0" max="95" step="1" type="range" value="'+block+'"></div>'+
- '<div class="keys">'+key('forecast','Gridline','')+(r.actual?key('actual','IEX actual','actual'):'')+(a?key('external','Arborum','external'):'')+(r.curve[0][1]!=null?key('band','Tree P10–P90','band'):'')+(r.previous.every(Number.isFinite)?key('previous','Previous day','yday'):'')+'</div>'+
- '<div class="statusbar"><span>'+facts+'</span><span>'+status+'</span><a href="'+provider+'" target="_blank" rel="noreferrer">Arborum Labs · '+(a?'issued '+stamp(a.issued):'comparison unavailable')+' ↗</a></div></section>'+
+ (range?'<p class="rangehelp">Shading shows the middle 80% of the tree model’s estimated prices. Actual prices can fall outside this range.</p>':'')+'</div>'+
+ '<aside class="readout"><div id="detail"></div><div class="comparison">'+left+'</div></aside></div>'+
+ '<div class="statusbar"><span>'+facts+'</span><span>96 blocks · IST</span><a href="'+provider+'" target="_blank" rel="noreferrer">Arborum Labs · '+(a?'issued '+stamp(a.issued):'comparison unavailable')+' ↗</a></div></section>'+
  below(r)+'<section class="card"><div class="row tableHead"><div><h2>Delivery blocks</h2><p>15-minute intervals · IST · ₹/kWh</p></div><select id="filter" aria-label="Filter delivery blocks">'+[['all','All 96 blocks'],['cap','High ceiling risk'],['morning','Morning · 06–10'],['solar','Midday · 10–15'],['eve','Evening · 18–22']].map(([v,t])=>'<option '+(filter===v?'selected':'')+' value="'+v+'">'+t+'</option>').join('')+'</select></div>'+
- '<div class="heat" id="heat">'+r.curve.map(([v],i)=>'<button title="'+time(i)+' · '+money(v)+'" aria-label="'+time(i)+'" data-block="'+i+'" style="background:hsl('+(252-Math.max(0,v-7000)/3000*20)+' 76% '+(94-44*v/10000)+'%)"></button>').join('')+'</div><div class="scroller" id="blocks"></div></section>'
+ '<div class="heat" id="heat">'+r.curve.map(([v],i)=>'<button title="'+time(i)+' · '+money(v)+'" aria-label="'+time(i)+'" data-block="'+i+'" style="background:hsl('+(155+v/1000)+' 52% '+(94-68*v/10000)+'%)"></button>').join('')+'</div><div class="scroller" id="blocks"></div></section>'
 }
 let geometry;
 function draw(){
  const svg=$('plot'),r=recordFor(selected);if(!svg||!r)return;
- const W=svg.clientWidth,H=svg.clientHeight,narrow=W<620,L=narrow?41:80,R=W-(narrow?8:94),B=H-38,T=16;
+ const W=svg.clientWidth,H=svg.clientHeight,narrow=W<610,L=narrow?39:58,R=W-(narrow?9:18),B=H-38,T=16;
  chartWidth=W;
  const x=i=>L+(R-L)*i/96,y=v=>T+(B-T)*(1-v/12000);
- const lines=[['forecast','Gridline','#8752ff',r.curve.map(q=>q[0])],['external','Arborum','#078780',comparisons[selected]?.curve],['actual','IEX actual','#061923',r.actual],['previous','Previous','#9baab9',r.previous.every(Number.isFinite)?r.previous:null]].filter(([k,,,a])=>layer[k]&&a);
+ const lines=[['forecast','Gridline','#008463',r.curve.map(q=>q[0])],['external','Arborum','#d06916',comparisons[selected]?.curve],['actual','IEX actual','#263755',r.actual]].filter(([k,,,a])=>layer[k]&&a);
  geometry={x,y,lines,B,T};
- let s='<g fill="#495f73" font-size="'+(narrow?10:12)+'">';
- for(let i=0;i<=12000;i+=3000)s+='<path d="M'+L+' '+y(i)+'H'+R+'" stroke="#dfe6ef"/><text text-anchor="end" x="'+(L-(narrow?5:11))+'" y="'+(y(i)+4)+'">'+valueOfPrice(i)+'</text>';
- for(let i=0;i<96;i+=narrow?24:8)s+='<text text-anchor="middle" x="'+x(i)+'" y="'+(B+27)+'">'+E.hm(i)+'</text>';
+ let s='<g fill="#5d6c68" font-size="'+(narrow?10:12)+'">';
+ for(let i=0;i<=12000;i+=3000)s+='<path d="M'+L+' '+y(i)+'H'+R+'" stroke="#e1e8e5"/><text text-anchor="end" x="'+(L-(narrow?5:11))+'" y="'+(y(i)+4)+'">'+valueOfPrice(i)+'</text>';
+ for(let i=0;i<96;i+=narrow?24:12)s+='<text text-anchor="middle" x="'+x(i)+'" y="'+(B+27)+'">'+E.hm(i)+'</text>';
  s+='</g>';
  const path=a=>a.map((v,i)=>(i?'L':'M')+x(i+.5).toFixed(1)+' '+y(v).toFixed(2)).join('');
- if(layer.band&&r.curve[0][1]!=null)s+='<path d="'+path(r.curve.map(q=>q[2]))+r.curve.map((q,i)=>'L'+x(i+.5)+' '+y(q[1])).reverse().join('')+'Z" fill="#eae2ff" opacity=".92"/>';
- const ends=[];
+ if(layer.band&&r.curve[0][1]!=null)s+='<path d="'+path(r.curve.map(q=>q[2]))+r.curve.map((q,i)=>'L'+x(i+.5)+' '+y(q[1])).reverse().join('')+'Z" fill="#d9f1e6" opacity=".92"/>';
+
  for(const [k,title,color,v] of lines){
-  s+='<path data-trace="'+k+'" d="'+path(v)+'" stroke="'+color+'" stroke-width="'+(k==='forecast'?2.8:2)+'" stroke-linejoin="round" fill="none" '+(k==='previous'?'stroke-dasharray="5 4"':k==='external'?'stroke-dasharray="7 3"':'')+'/>';
-  ends.push({title,color,at:y(v.at(-1))})
+  s+='<path data-trace="'+k+'" d="'+path(v)+'" stroke="'+color+'" stroke-width="'+(k==='forecast'?2.8:2)+'" stroke-linejoin="round" fill="none" '+(k==='external'?'stroke-dasharray="7 3"':'')+'/>';
  }
- ends.sort((a,b)=>a.at-b.at);
- if(!narrow){
-  ends.forEach((v,i)=>v.pos=Math.max(v.at,i?ends[i-1].pos+17:T));
-  const excess=Math.max(0,(ends.at(-1)?.pos||0)-B);
-  for(const q of ends)s+='<text x="'+(R+6)+'" y="'+(q.pos-excess+4)+'" fill="'+q.color+'" font-size="12" font-weight="600">'+q.title+'</text>';
- }
- const price=r.curve.map(q=>q[0]);
- if(layer.forecast)for(const i of new Set([price.indexOf(Math.min(...price)),price.indexOf(Math.max(...price))]))s+='<circle cx="'+x(i+.5)+'" cy="'+y(price[i])+'" r="10" fill="#9965ff40"/><circle cx="'+x(i+.5)+'" cy="'+y(price[i])+'" r="5.4" fill="white" stroke="#0b1b28" stroke-width="1.6"/>';
  svg.innerHTML=s+'<g id="marker"></g>';
  function select(e){block=Math.max(0,Math.min(95,Math.floor((e.clientX-svg.getBoundingClientRect().left-L)*96/(R-L))));inspect()}
  svg.onpointermove=e=>{if(!lockHover&&e.pointerType==='mouse')select(e)};
@@ -261,7 +254,7 @@ function draw(){
  svg.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stepBlock(e.key==='ArrowLeft'?-1:1)}if(e.key==='Escape')lockHover=false};
  $('slider').oninput=e=>{block=+e.target.value;lockHover=true;inspect()};
  const active=document.querySelector('.daychip.selected');
- if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth*.55);
+ if(active){const row=active.parentElement;row.scrollLeft=Math.max(0,active.offsetLeft-Math.floor(row.clientWidth/active.offsetWidth/2)*(active.offsetWidth+6))}
  inspect()
 }
 function stepBlock(n){block=Math.max(0,Math.min(95,block+n));lockHover=true;inspect()}
@@ -271,8 +264,14 @@ function inspect(){
  const {x,y,lines,B,T}=geometry,X=x(i+.5);
  $('marker').innerHTML='<rect x="'+(X-4)+'" y="'+(T-4)+'" width="8" height="'+(B-T+4)+'" fill="#07182514"/>'+lines.map(([k,t,c,v])=>'<circle cx="'+X+'" cy="'+y(v[i])+'" r="4.8" fill="'+c+'" stroke="white" stroke-width="1.8"/>').join('');
  const [price,lo,hi]=r.curve[i];
- const field=(label,v,cls='')=>'<div class="'+cls+'"><small>'+label+'</small><strong>'+v+'</strong></div>';
- $('detail').innerHTML=field('Block · IST',time(i))+field(r.kind==='pair'?'Gridline MCP':'Reference MCP',valueOfPrice(price),'violet')+field('Tree P10–P90',lo==null?'—':valueOfPrice(lo)+'–'+valueOfPrice(hi),'violet rangevalue')+field('Actual MCP',valueOfPrice(r.actual?.[i]))+field('Arborum MCP',valueOfPrice(comparisons[selected]?.curve[i]),'teal');
+ const help=view.querySelector('.rangehelp');if(help)help.style.visibility=layer.band?'visible':'hidden';
+ const field=(label,v,cls='')=>'<div class="reading '+cls+'"><span>'+label+'</span><strong>'+v+'</strong></div>';
+ $('detail').innerHTML='<div class="kicker">Block '+String(i+1).padStart(2,'0')+' / 96 <span>'+priceLabel()+'</span></div>'+
+  '<div class="slot">'+time(i)+' <small>IST</small></div>'+
+  field(r.kind==='reference'?'Reference':'Gridline',valueOfPrice(price),'modelprice')+
+  field('IEX actual',valueOfPrice(r.actual?.[i]),'iexprice')+
+  field('Arborum',valueOfPrice(comparisons[selected]?.curve[i]),'arbprice')+
+  (lo!=null&&layer.band?field('80% range',valueOfPrice(lo)+'–'+valueOfPrice(hi),'rangevalue'):'');
  $('slider').value=i;$('slider').setAttribute('aria-valuetext',time(i));
  document.querySelectorAll('[data-block].active,[data-block].sel').forEach(e=>e.classList.remove('active','sel'));
  document.querySelectorAll('[data-block="'+i+'"]').forEach(e=>e.classList.add(e.tagName==='TR'?'sel':'active'))
@@ -281,8 +280,8 @@ function inspect(){
 function blockTable(){
  let r=recordFor(selected);if(!r||!$('blocks'))return;
  const entries=r.curve.map((q,i)=>({q,i})).filter(({q,i})=>filter==='all'||filter==='cap'&&(r.kind==='pair'?q[3]>=.5:q[0]>=9999.995)||filter==='morning'&&i>=24&&i<40||filter==='solar'&&i>=40&&i<60||filter==='eve'&&i>=72&&i<88);
- $('blocks').innerHTML=entries.length?'<table><thead><tr><th>Block &nbsp; / &nbsp; Time</th><th>Gridline</th><th>Arborum</th>'+(r.actual?'<th>Actual</th><th>Abs. error · p/kWh</th>':'')+'<th>Previous day</th><th>'+(r.kind==='pair'?'Tree P10':'P10')+'</th><th>'+(r.kind==='pair'?'Tree P90':'P90')+'</th><th>Cap probability</th></tr></thead><tbody>'+
- entries.map(({q,i})=>'<tr data-block="'+i+'"><td><span class="dim">'+String(i+1).padStart(2,'0')+'</span>'+time(i)+'</td><td class="mark">'+money(q[0])+'</td><td>'+money(comparisons[selected]?.curve[i])+'</td>'+(r.actual?'<td>'+money(r.actual[i])+'</td><td>'+(Math.abs(q[0]-r.actual[i])/10).toFixed(2)+'</td>':'')+'<td>'+money(r.previous[i])+'</td><td>'+money(q[1])+'</td><td>'+money(q[2])+'</td><td>'+pct(q[3])+'</td></tr>').join('')+'</tbody></table>':'<p class="pad">No blocks match this filter.</p>';
+ $('blocks').innerHTML=entries.length?'<table><thead><tr><th>Block &nbsp; / &nbsp; Time</th><th>Gridline</th><th>Arborum</th>'+(r.actual?'<th>Actual</th><th>Abs. error · p/kWh</th>':'')+'<th>Lower estimate</th><th>Upper estimate</th><th>Cap probability</th></tr></thead><tbody>'+
+ entries.map(({q,i})=>'<tr data-block="'+i+'"><td><span class="dim">'+String(i+1).padStart(2,'0')+'</span>'+time(i)+'</td><td class="mark">'+money(q[0])+'</td><td>'+money(comparisons[selected]?.curve[i])+'</td>'+(r.actual?'<td>'+money(r.actual[i])+'</td><td>'+(Math.abs(q[0]-r.actual[i])/10).toFixed(2)+'</td>':'')+'<td>'+money(q[1])+'</td><td>'+money(q[2])+'</td><td>'+pct(q[3])+'</td></tr>').join('')+'</tbody></table>':'<p class="pad">No blocks match this filter.</p>';
 }
 let chartWidth=0;
 function scheduledPanel(){
@@ -295,14 +294,14 @@ function scheduledPanel(){
  '<button id="scoreExport" '+(all.length?'':'disabled')+'>'+icon('download')+'Export scores</button>');
  page+='<section class="card metrics">'+metric('Mean absolute error',avg('mae'),'p / kWh','Average absolute price miss','avg')+
  metric('Root mean square error',scores.length?Math.sqrt(E.mean(scores.map(r=>r.rmse**2))).toFixed(2):'—','p / kWh','Gives larger misses more weight','up','amber')+
- metric('Previous-day error',avg('baseline'),'p / kWh','Same time one day earlier','clock')+
+ metric('Mean bias',avg('bias'),'p / kWh','Positive means overprediction','clock')+
  metric('Scored days',scores.length,'',scores.length*96+' quarter-hours','calendar','green')+'</section>';
  page+='<section class="card pad timing"><div class="row"><h2>Daily schedule</h2>'+tag(boardError?'Record unavailable':last,boardError?'amber':'')+'</div>'+
  '<p class="note"><b>08:15 · 08:45 · 09:15 · 09:35</b> &nbsp; The first complete forecast before 10:00 is saved for tomorrow. The page can be closed.</p>'+
  '<p class="note"><b>15:45 · 17:45 · 20:45</b> &nbsp; Check for all 96 auction results. A delay leaves the score pending until a later check.</p>'+
  '<p class="note">Times are scheduled starts. <a href="https://github.com/Koosh0610/power-monitor/actions/workflows/daily.yml" target="_blank" rel="noreferrer">View job status ↗</a></p></section>';
  if(!all.length)page+='<section class="card empty"><h2>'+(boardError?'Shared record unavailable':'No scheduled forecasts scored yet')+'</h2><p>'+(boardError?'Check job status and refresh.':'Only on-time forecasts enter these metrics. Late previews and historical replays stay separate.')+'</p><button id="backtest" class="primary">View historical backtest</button></section>';
- else page+='<section class="card"><div class="tableHead"><h2>Daily errors</h2><p>Choose a delivery day to inspect its 96 blocks. Positive bias means overprediction.</p></div><div class="scroller"><table><thead><tr><th>Delivery</th><th>Issued IST</th><th>MAE · p/kWh</th><th>RMSE</th><th>Bias</th><th>Previous day MAE</th></tr></thead><tbody>'+all.map(([d,r])=>'<tr data-day="'+d+'"><td><button class="txtbtn">'+fmt(d)+'</button></td><td>'+stamp(r.fetched)+'</td>'+(r.score?['mae','rmse','bias','baseline'].map(k=>'<td>'+r.score[k].toFixed(2)+'</td>').join(''):'<td colspan="4">Pending all 96 prices</td>')+'</tr>').join('')+'</tbody></table></div></section>';
+ else page+='<section class="card"><div class="tableHead"><h2>Daily errors</h2><p>Choose a delivery day to inspect its 96 blocks. Positive bias means overprediction.</p></div><div class="scroller"><table><thead><tr><th>Delivery</th><th>Issued IST</th><th>MAE · p/kWh</th><th>RMSE</th><th>Bias</th></tr></thead><tbody>'+all.map(([d,r])=>'<tr data-day="'+d+'"><td><button class="txtbtn">'+fmt(d)+'</button></td><td>'+stamp(r.fetched)+'</td>'+(r.score?['mae','rmse','bias'].map(k=>'<td>'+r.score[k].toFixed(2)+'</td>').join(''):'<td colspan="3">Pending all 96 prices</td>')+'</tr>').join('')+'</tbody></table></div></section>';
  return page
 }
 function performanceView(){
@@ -320,12 +319,12 @@ function performanceView(){
    html+='<section class="card empty"><h2>'+(period==='Replay'?'No model archive loaded':entries.length?'Awaiting published results':'No '+(period==='Issued'?'on-time forecasts':'late previews')+' yet')+'</h2><p>'+(period==='Replay'?'Import a private bundle under Data sources to see historical scores.':'These runs are saved only in this browser. The scheduled forecast history runs independently on GitHub.')+'</p>'+(model&&period!=='Replay'?'<button id="backtest" class="primary">View historical backtest</button>':'<a href="#sources">View data sources →</a>')+'</section>';
  }else{
    const points=scored.map(d=>F.summary(data[d]).mae),mae=E.mean(points);
-   const old=E.mean(scored.map(d=>E.mean(data[d].previous.map((v,i)=>Math.abs(v-data[d].actual[i])))/10));
+   const bias=E.mean(scored.map(d=>E.mean(data[d].curve.map(([v],i)=>v-data[d].actual[i]))/10));
    const cover=scored.filter(d=>data[d].curve[0][1]!=null);
    const coverage=cover.length?E.mean(cover.map(d=>E.mean(data[d].curve.map((q,i)=>+(q[1]<=data[d].actual[i]&&data[d].actual[i]<=q[2]))))):null;
    html+='<section class="card metrics">'+metric('Mean absolute error',mae.toFixed(2),'p / kWh','Across scored blocks','avg')+
-     metric('Previous-day error',old.toFixed(2),'p / kWh','Same block one day earlier','clock')+
-     (paired()?metric('Main backtest','41.16','p / kWh','488 historical days','bolt','green'):metric('P10–P90 coverage',pct(coverage),'','Share inside model range','bolt','green'))+
+     metric('Mean bias',bias.toFixed(2),'p / kWh','Positive means overprediction','clock')+
+     (paired()?metric('Main backtest','41.16','p / kWh','488 historical days','bolt','green'):metric('80% range coverage',pct(coverage),'','Share inside model range','bolt','green'))+
      metric('Scored days',scored.length,'',scored.length*96+' quarter-hours','calendar')+'</section>';
    if(period==='Replay')html+='<p class="desc">Retrospective '+(paired()?'regional ensemble':'portable model')+' run · '+fmt(scored.at(-1))+' to '+fmt(scored[0])+'. Includes the later 53-day check. These prices were reconstructed after publication.</p>';
  }
@@ -345,7 +344,7 @@ function sources(){
  (paired()?source('Regional ensemble inputs','18 weather cities, 16 renewable sites and 32 reporting groups. Required report date '+fmt(E.day(D,-3))+'. The weather models use 48 h and 72 h forecasts.',!!o?.pairRows,o?.regionalTime||o?.fetched,'https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset'):'')+
  source('Arborum Labs · comparison','Public DAM forecasts for '+Object.keys(comparisons).length+' available dates. Display only. Excluded from training, prediction and scheduled Gridline scores.',!!comparisons[D],compAt,provider)+
  source('Published clearing price','Actuals for '+fmt(D)+' appear only once all 96 blocks are available. Excluded from prediction inputs.',!!r?.actual,o?.actualTime,'https://www.iexindia.com/market-data/day-ahead-market/market-snapshot')+
- '</section><section class="card pad"><div class="row"><h2>Local forecast engine</h2>'+tag(paired()?'Regional ensemble':model?'Model loaded':'Reference only',model?'green':'amber')+'</div><p class="note">'+(paired()?'The forecast averages the LightGBM ceiling model and the mean of three four-layer transformers. Both use 146 inputs for price estimation. The classifier uses the original 113 inputs. P10–P90 and ceiling probabilities describe the tree component only. Missing regional inputs trigger a labeled fallback.':model?'The browser evaluates a LightGBM ceiling classifier and nine price quantiles. If weather or RTM is unavailable it uses a separate DAM-only model. Both models were fitted through 30 June 2025. The P10–P90 interval is an estimate, with no coverage guarantee.':'The reference uses the median for the same block yesterday, two days ago and one week ago. Reload the page to retry loading the ensemble.')+'</p>'+
+ '</section><section class="card pad"><div class="row"><h2>Local forecast engine</h2>'+tag(paired()?'Regional ensemble':model?'Model loaded':'Reference only',model?'green':'amber')+'</div><p class="note">'+(paired()?'The forecast averages the LightGBM ceiling model and the mean of three four-layer transformers. Both use 146 inputs for price estimation. The classifier uses the original 113 inputs. The 80% price range spans the tree model’s 10th to 90th percentile estimates. The range and ceiling probabilities describe the tree component only. Missing regional inputs trigger a labeled fallback.':model?'The browser evaluates a LightGBM ceiling classifier and nine price quantiles. If weather or RTM is unavailable it uses a separate DAM-only model. Both models were fitted through 30 June 2025. The P10–P90 interval is an estimate, with no coverage guarantee.':'The reference uses the median for the same block yesterday, two days ago and one week ago. Reload the page to retry loading the ensemble.')+'</p>'+
  '<p class="note">Inference runs on this device. The ensemble uses GRID-INDIA data via <a href="https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset" target="_blank" rel="noreferrer">Grid-Sentinel</a>, aggregated and forecast under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Forecasts are bounded to ₹0–10/kWh. Check the market limits and data rights before any operational use.</p>'+
  '<div class="btnrow">'+(hosted?'<a href="model/regional-v1.json.gz" download>Download public ensemble</a>':'<button class="primary" id="import">Import model</button>'+(model?'<button id="saveModel">Save private bundle</button>':''))+'<button id="exportLog">Export forecast log</button></div></section>'+
  '<section class="card pad"><h2>Refresh & privacy</h2>'+(hosted?'<p class="note">The model loads automatically. GitHub Actions records forecasts and daily errors even when this browser is closed. See <a href="#performance">Performance</a> for the shared schedule.</p>':'')+'<p class="note">This page refreshes every 15 minutes while visible, and on demand. The first complete forecast from 08:00 through 10:00 IST, before published prices, is saved for scoring. Previews and replays stay separate. Closing the tab pauses local refreshes.</p>'+
@@ -357,7 +356,7 @@ function render(){
  if(!recordFor(selected)&&dates().length)selected=dates().at(-1);
  view.innerHTML=route==='sources'?sources():route==='performance'?performanceView():forecast();
  note(issues());if(route==='forecast'){blockTable();draw()}
- const last=$('lastUpdated');if(last)last.textContent=refreshAt?'Last updated at '+E.nowIST(Date.parse(refreshAt)).slice(11,16)+' IST':'Updating market data…';
+ const last=$('lastUpdated');if(last)last.textContent=refreshAt?'Updated '+E.nowIST(Date.parse(refreshAt)).slice(11,16)+' IST':'Updating market data…';
 }
 function download(name,content,type){
  const u=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=u;a.download=name;
@@ -366,9 +365,9 @@ function download(name,content,type){
 function csv(){
  const r=recordFor(selected);
  const pair=r.kind==='pair';
- const rows=[['delivery_date','block','start_ist','end_ist','forecast_inr_kwh',pair?'tree_p10_inr_kwh':'p10_inr_kwh',pair?'tree_p90_inr_kwh':'p90_inr_kwh','cap_probability','previous_inr_kwh','actual_inr_kwh','run_type','model','saved_utc','tree_inr_kwh','transformer_inr_kwh']];
+ const rows=[['delivery_date','block','start_ist','end_ist','forecast_inr_kwh',pair?'tree_p10_inr_kwh':'p10_inr_kwh',pair?'tree_p90_inr_kwh':'p90_inr_kwh','cap_probability','actual_inr_kwh','run_type','model','saved_utc','tree_inr_kwh','transformer_inr_kwh']];
  const price=v=>v==null?'':(v/1000).toFixed(6);
- r.curve.forEach((q,i)=>rows.push([selected,i+1,E.hm(i),E.hm(i+1),price(q[0]),price(q[1]),price(q[2]),q[3]??'',price(r.previous[i]),price(r.actual?.[i]),r.type,r.kind,r.fetched||'',price(q[4]),price(q[5])]));
+ r.curve.forEach((q,i)=>rows.push([selected,i+1,E.hm(i),E.hm(i+1),price(q[0]),price(q[1]),price(q[2]),q[3]??'',price(r.actual?.[i]),r.type,r.kind,r.fetched||'',price(q[4]),price(q[5])]));
  download('gridline-'+selected+'.csv',rows.map(a=>a.join(',')).join('\r\n'),'text/csv')
 }
 view.addEventListener('click',e=>{
@@ -383,8 +382,8 @@ view.addEventListener('click',e=>{
  if(el.id==='import')$('importModel').click();
  if(el.id==='export')csv();
  if(el.id==='scoreExport'){
-  const out=[['delivery_date','issued_utc','scored_utc','mae_paise_kwh','rmse_paise_kwh','bias_paise_kwh','previous_day_mae_paise_kwh']];
-  for(const [d,r] of Object.entries(board?.runs||{}))out.push([d,r.fetched,r.scored||'',...['mae','rmse','bias','baseline'].map(k=>r.score?.[k]??'')]);
+  const out=[['delivery_date','issued_utc','scored_utc','mae_paise_kwh','rmse_paise_kwh','bias_paise_kwh']];
+  for(const [d,r] of Object.entries(board?.runs||{}))out.push([d,r.fetched,r.scored||'',...['mae','rmse','bias'].map(k=>r.score?.[k]??'')]);
   download('gridline-daily-scores.csv',out.map(a=>a.join(',')).join('\r\n'),'text/csv')
  }
  if(el.id==='backtest'){period='Replay';render()}

@@ -9,7 +9,7 @@ const preview=F.record(pair?{...snapshot,pairRows:require('../docs/features.js')
 if(preview.kind!==(pair?'pair':'full'))throw Error('Incomplete full-engine snapshot');
 console.log(snapshot.D,preview.type,F.summary(preview));
 const embed=o=>JSON.stringify(o).replaceAll('<','\\u003c');
-let html=load('docs/index.html').replace("script-src 'self'","script-src 'self' 'unsafe-inline'").replace('<link rel="stylesheet" href="styles.css">',()=>'<style>'+load('docs/styles.css')+'</style>')
+let html=load('docs/index.html').replace("script-src 'self'","script-src 'self' 'unsafe-inline'").replace(/<link rel="stylesheet" href="styles\.css(?:\?v=[\w-]+)?">/,()=>'<style>'+load('docs/styles.css')+'</style>')
 .replace('<!--PRIVATE-->',()=>'<script>window.GRID_PACK='+embed(pack)+';window.GRID_CACHE='+embed(snapshot)+'</script>');
-html=html.replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,f)=>'<script>'+load('docs/'+f)+'</script>');
+html=html.replace(/<script src="([a-z]+\.js)(?:\?v=[\w-]+)?"><\/script>/g,(_,f)=>'<script>'+load('docs/'+f)+'</script>');
 fs.writeFileSync('private/Gridline.html',html);
