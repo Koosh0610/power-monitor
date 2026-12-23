@@ -15,3 +15,5 @@ gridline-*.csv
 ensemble.json
 regional.json
 pair-*.bin
+docs/comparison.json
+docs/recent.json

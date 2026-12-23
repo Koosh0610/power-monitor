@@ -5,7 +5,7 @@ const keys=['load','peak','resourceOrder','basicsolar','widesolar','basicwind','
 const context=Object.fromEntries(keys.map(k=>[k,c[k]]));
 context.gridFields=Object.keys(Object.values(c.grid).at(-1));
 context.history={};
-for(const d of Object.keys(c.history).sort().slice(-300)){
+for(const d of Object.keys(c.history).sort().slice(-305)){
  const {m,wide,net,peak,proxy}=c.history[d];
  context.history[d]={m,wide,net,peak,proxy}
 }

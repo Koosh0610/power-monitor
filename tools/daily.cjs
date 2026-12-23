@@ -28,7 +28,7 @@ function update(board,data,pack,stamp){
    board.history[d]={m,net,peak,proxy,wide}
   }
  }
- for(const d of Object.keys(board.history))if(d<E.day(D,-301))delete board.history[d];
+ for(const d of Object.keys(board.history))if(d<E.day(D,-306))delete board.history[d];
  for(const h of Object.values(board.history))delete h.p;
  board.checked=stamp();board.delivery=D;
  board.status=board.runs[D]?.score?'scored':board.runs[D]?'issued':F.onTime(D,board.checked)?'waiting':'no-issue';

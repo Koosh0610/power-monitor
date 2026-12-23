@@ -14,7 +14,7 @@ const tag=(s,c='')=>'<span class="pill '+c+'">'+s+'</span>';
 const badge=r=>tag(r.type,r.type==='Issued'?'green':r.type==='Replay'?'':'amber');
 const mode=()=>['performance','sources'].includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
 let db,model=window.GRID_PACK||null,cache=window.GRID_CACHE||null,log={},selected=target(),block=52,follow=true,filter='all',period='Issued',busy=false,storageOK=true,stale=false,refreshAt='',err='',lockHover=false;
-const layer={previous:true,band:true,actual:true};
+const layer={forecast:true,previous:false,external:true,band:true,actual:true};
 const key='gridline.v1';
 const paired=()=>model?.version==='pair-01';
 let pairProblem='',queuedRefresh=false;
@@ -58,8 +58,8 @@ function persistPack(p){
  tx.objectStore('pack').put(p,'model');
  tx.onabort=()=>note('Storage unavailable. Reimport the model next time.');
 }
-function recordFor(d){return issuedRecord(d)||log[d]||model?.archive?.[d]}
-function dates(){return [...new Set([...Object.keys(model?.archive||{}),...Object.keys(board?.runs||{}),...Object.keys(log)])].sort()}
+function recordFor(d){return issuedRecord(d)||(log[d]?.kind==='pair'?log[d]:null)||replayRecord(d)||log[d]||model?.archive?.[d]}
+function dates(){return [...new Set([...Object.keys(model?.archive||{}),...Object.keys(board?.runs||{}),...Object.keys(log),...Object.keys(recon).filter(d=>d<=today())])].sort()}
 function recordData(o,fresh=false){
  if(paired()&&o.regional&&!o.pairRows)o.pairRows=Discovery.make(o,model.context,o.regional).rows;
  const p=F.record(o,model);
@@ -73,7 +73,8 @@ function recordData(o,fresh=false){
  log[o.D]=F.merge(old,p);
  for(const [d,rows] of Object.entries(o.dam||{}))if(log[d]&&!log[d].actual&&E.validDay(rows))log[d].actual=rows.map(a=>a[0]);
  cache=o;store();
- if(follow)selected=o.D;
+ if(defaultDay&&recordFor(today())){selected=today();block=currentSlot();follow=false;defaultDay=false}
+ else if(follow)selected=o.D;
 }
 function issues(){
  if(!storageOK)return 'Local storage is unavailable. Export your log before closing and keep the model bundle.';
@@ -90,7 +91,12 @@ async function refresh(){
  if(busy)return;
  busy=true;$('refresh').disabled=true;$('refresh').classList.add('busy');
  try{
-  const D=target(),[data]=await Promise.all([F.load(D),publicHistory()]);
+  const D=target(),[data]=await Promise.all([F.load(D),publicHistory(),monitorData(),(async()=>{
+   try{const u=new URL(E.urls(D).rtm);u.searchParams.set('fromDate',E.day(D,-6).split('-').reverse().join('-'));realtime=E.parseMarket(await F.getURL(u.href))}catch{}
+  })()]);
+  if(hosted&&data.dam&&defaultDay&&(recon[today()]||board?.runs[today()])){
+   cache=data;selected=today();follow=false;defaultDay=false;block=currentSlot();render()
+  }
   pairProblem='';
   if(paired()&&data.dam){
    try{await Live.extend(data,model,db)}
@@ -115,84 +121,170 @@ function metric(label,value,unit,caption,sym,color='blue'){
 function heading(title,subtitle,actions=''){
  return '<div class="row intro"><div><div class="eyebrow">IEX &nbsp;/&nbsp; Day-ahead market</div><h1>'+title+'</h1><p>'+subtitle+'</p></div><div class="line">'+actions+'</div></div>';
 }
+const provider='https://power.arborum.ai/markets/';
+let comparisons={},recon={},compAt='',perUnit=false,defaultDay=true,realtime={};
+const priceLabel=()=>perUnit?'₹/kWh':'₹/MWh';
+const valueOfPrice=v=>Number.isFinite(v)?(perUnit?(v/1000).toFixed(2):Math.round(v).toLocaleString('en-IN')):'—';
+const shortName=d=>new Date(d+'T00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric'});
+const fullName=d=>new Date(d+'T00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
+const pastWeek=()=>Array.from({length:7},(_,i)=>E.day(today(),i-5));
+const errorOf=(a,b)=>a&&b?E.mean(a.map((x,i)=>Math.abs(x-b[i])))/10:null;
+async function monitorData(){
+ if(!hosted)return;
+ const get=async name=>{
+  const r=await fetch(name+'.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error('Missing chart data');
+  return r.json()
+ };
+ const allowed=pastWeek();
+ const [a,g]=await Promise.all([get('comparison').catch(()=>null),get('recent').catch(()=>null)]);
+ comparisons={};recon={};compAt='';
+ if(a&&Date.now()-Date.parse(a.checked)<30*3600000){
+  compAt=a.checked;
+  for(const d of allowed){
+   const z=a.prices?.[d];
+   if(z?.curve?.length===96&&z.curve.every(v=>Number.isFinite(v)&&v>=0&&v<=10000)&&Number.isFinite(Date.parse(z.issued)))comparisons[d]=z
+  }
+ }
+ for(const d of allowed){
+  const r=g?.replays?.[d];
+  if(r?.curve?.length===96&&r.curve.every(q=>q?.length===6&&q.every(Number.isFinite))&&[r.load,r.wind,r.solar].every(Number.isFinite))recon[d]=r
+ }
+}
+function replayRecord(d){
+ if(!recon[d]||d>target())return null;
+ const older=cache?.dam?.[E.day(d,-1)],actual=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
+ return {kind:'pair',type:'Replay',curve:recon[d].curve,previous:E.validDay(older)?older.map(x=>x[0]):Array(96).fill(null),actual:E.validDay(actual)?actual.map(x=>x[0]):null}
+}
 function navDate(){
- const ds=dates(),j=ds.indexOf(selected);
- return '<div class="date"><button aria-label="Earlier delivery day" data-step="-1" '+(j<=0?'disabled':'')+'>'+icon('prev')+'</button><label>'+icon('calendar',17)+'<select aria-label="Delivery date" id="day">'+[...ds].reverse().map(d=>'<option '+(d===selected?'selected':'')+' value="'+d+'">'+(d===target()?'Tomorrow · ':d===today()?'Today · ':'')+fmt(d)+'</option>').join('')+'</select></label><button aria-label="Later delivery day" data-step="1" '+(j+1>=ds.length?'disabled':'')+'>'+icon('next')+'</button></div><button class="export primary" id="export" aria-label="Export selected day as CSV">'+icon('download')+'<span>Export CSV</span></button>';
+ const week=pastWeek();
+ if(!week.includes(selected))week.unshift(selected);
+ return '<section class="card week" aria-label="Delivery days">'+week.map(d=>{
+  const data=recordFor(d),label=d===today()?'Today':d===target()?'Tomorrow':'';
+  return '<button class="daychip '+(label==='Tomorrow'?'nextday ':'')+(d===selected?'selected':'')+'" data-day="'+d+'" aria-pressed="'+(selected===d)+'" '+(!data?'disabled title="No Gridline forecast available"':'')+'><small>'+label+'</small>'+shortName(d)+'</button>'
+ }).join('')+'</section>'
 }
 function showDay(d){
  if(!recordFor(d))return;
- selected=d;follow=d===target();lockHover=false;filter='all';
- block=F.summary(recordFor(d)).minAt;
+ defaultDay=false;selected=d;follow=d===target();lockHover=false;filter='all';
+ block=currentSlot();
  if(mode()!=='forecast')location.hash='forecast';else render();
+}
+function currentSlot(){
+ const t=E.nowIST();return 4*Number(t.slice(11,13))+Math.floor(Number(t.slice(14,16))/15)
+}
+function smallTrend(rows,colors,labels){
+ const vals=rows.flat().filter(Number.isFinite);
+ if(!vals.length)return '';
+ let lo=Math.min(...vals),hi=Math.max(...vals);
+ if(lo===hi){hi+=1;lo-=1}
+ const x=i=>55+690*i/Math.max(1,rows[0].length-1),y=v=>120-(v-lo)/(hi-lo)*102;
+ let out='<svg class="trend" viewBox="0 0 765 158" role="img" aria-label="Trend by time">';
+ for(let i=0;i<=2;i++){
+  const v=lo+(hi-lo)*i/2;
+  out+='<path d="M55 '+y(v)+' H745" stroke="#dce4ed"/><text x="46" y="'+(y(v)+4)+'" text-anchor="end">'+Math.round(v).toLocaleString('en-IN')+'</text>'
+ }
+ rows.forEach((row,j)=>{
+  let d='',pen=false;
+  row.forEach((v,i)=>{if(!Number.isFinite(v)){pen=false;return}d+=(pen?'L':'M')+x(i)+' '+y(v);pen=true});
+  out+='<path d="'+d+'" fill="none" stroke="'+colors[j]+'" stroke-width="2.3"/>';
+  if(row.length<10)row.forEach((v,i)=>{if(Number.isFinite(v))out+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+colors[j]+'"><title>'+labels[i]+' · '+Math.round(v)+'</title></circle>'})
+ });
+ labels.forEach((label,i)=>{if(label)out+='<text x="'+x(i)+'" y="149" text-anchor="middle">'+label+'</text>'});
+ return out+'</svg>'
+}
+function below(r){
+ const z=recon[selected],days=pastWeek().filter(d=>recon[d]);
+ const rt=realtime[selected]||cache?.rtm?.[selected],actual=r.actual;
+ const mini=(label,val,desc)=>'<div><small>'+label+'</small><strong>'+val+'</strong><small>'+desc+'</small></div>';
+ const h=days.map(d=>shortName(d));
+ let result='';
+ if(rt?.some(Boolean)){
+  const prices=rt.map(a=>a?.[0]??null),j=prices.findLastIndex(Number.isFinite);
+  result+='<section class="card section"><div class="row"><h2>Real-time market</h2><p>'+time(j)+' IST · ₹'+Math.round(prices[j]).toLocaleString('en-IN')+'/MWh</p></div><p>Latest published RTM price in teal'+(actual?' · Day-ahead clearing price in black':'')+' · ₹/MWh</p>'+smallTrend([prices,...(actual?[actual]:[])],['#008b83','#091921'],prices.map((_,i)=>i%12===0?E.hm(i):''))+'</section>'
+ }
+ if(z){
+  result+='<section class="card section"><div class="row"><h2>Demand and renewable generation</h2><p>Gridline · '+fullName(selected)+'</p></div><div class="ribbon triple">'+mini('Demand forecast',Math.round(z.load).toLocaleString('en-IN'),'GWh')+mini('Solar forecast',Math.round(z.solar).toLocaleString('en-IN'),'GWh')+mini('Wind forecast',Math.round(z.wind).toLocaleString('en-IN'),'GWh')+'</div><div class="twotrends"><div><p>Daily demand · GWh</p>'+smallTrend([days.map(d=>recon[d].load)],['#7847ec'],h)+'</div><div><p>Solar in orange · Wind in teal · GWh</p>'+smallTrend(['solar','wind'].map(k=>days.map(d=>recon[d][k])),['#d67b21','#008b83'],h)+'</div></div><p>Reconstructed regional forecasts. These estimates use weather and lagged grid reports.</p></section>'
+ }
+ return result
 }
 function forecast(){
  const r=recordFor(selected);
- if(!r)return heading('Day-ahead prices','National market clearing price · 96 blocks per day')+
-  '<section class="card empty"><h2>'+(busy?'Fetching public market data…':'Waiting for a complete auction')+'</h2><p>Gridline loads the regional model automatically. A new forecast needs 28 complete day-ahead auctions plus real-time, weather and regional inputs.</p><a href="#sources">View data sources →</a></section>';
- const s=F.summary(r),actual=r.actual,hasRange=r.curve[0][1]!=null;
- const highRisk=r.curve.filter(q=>q[3]>=.5).length;
- const status=paired()&&r.kind!=='pair'?'Fallback preview · excluded from ensemble scores':r.type==='Issued'?(r.shared?'Scheduled forecast · saved before 10:00 IST':'Browser forecast · saved before 10:00 IST'):r.type==='Late preview'?'Created after the 10:00 IST cutoff · excluded from live scores':r.type==='Replay'?'Historical reconstruction · excluded from live scores':'Provisional · waiting for a complete on-time run';
- const keyItem=(k,text,cls,always=false)=>'<button class="legend '+(!always&&!layer[k]?'off':'')+'" '+(always?'disabled':'data-key="'+k+'" aria-pressed="'+!!layer[k]+'"')+'><i class="sw '+cls+'"></i>'+text+'</button>';
- return heading('Day-ahead prices',(r.kind==='pair'?'Regional ensemble · '+(hasRange?'LightGBM + transformer · ':''):'')+status,navDate())+
- '<section class="metrics card">'+metric('Average price',money(s.mean),'/ kWh','Mean of 96 blocks','avg')+
- metric('Lowest price',money(s.low),'/ kWh',time(s.minAt)+' IST','down','green')+
- metric('Highest price',money(s.high),'/ kWh',time(s.maxAt)+' IST','up','amber')+
- (actual?metric('Absolute error',s.mae.toFixed(2),'p / kWh','Mean across all blocks','bolt'):r.kind==='pair'?metric('High ceiling risk',highRisk,'/ 96 blocks','Tree probability ≥ 50%','bolt','amber'):metric('At price ceiling',s.count,'/ 96 blocks',s.count/4+' hours at ₹10/kWh','bolt'))+
- '</section><div class="layout"><section class="card chart"><div class="row"><h2>Price curve <small> &nbsp;₹/kWh</small></h2>'+badge(r)+'</div>'+
- '<div class="keys">'+keyItem('','Forecast','',true)+(hasRange?keyItem('band',r.kind==='pair'?'Tree P10–P90':'P10–P90','band'):'')+(actual?keyItem('actual','Actual','actual'):'')+keyItem('previous','Previous day','yday')+'</div>'+
- '<svg id="plot" class="plot" role="img" tabindex="0" aria-label="Price curve in rupees per kilowatt-hour. Move pointer or use left and right arrow keys to inspect individual blocks"></svg>'+
- '<div class="statusbar"><span>'+nameOf(r.kind)+'</span><span>'+(r.fetched?'Saved '+stamp(r.fetched):'Retrospective forecast')+'</span><a href="#sources">Data sources ↗</a></div></section>'+
- '<aside class="card detail" id="detail"></aside></div>'+
- '<section class="card"><div class="row tableHead"><div><h2>Delivery blocks</h2><p>15-minute intervals · IST · ₹/kWh</p></div><select id="filter" aria-label="Filter delivery blocks">'+[['all','All 96 blocks'],['cap',r.kind==='pair'?'High ceiling risk':'At the ceiling'],['morning','Morning · 06–10'],['solar','Midday · 10–15'],['eve','Evening · 18–22']].map(([v,t])=>'<option value="'+v+'" '+(filter===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
- '<div class="heat" id="heat">'+r.curve.map(([v],i)=>'<button title="'+time(i)+' · '+money(v)+'" aria-label="'+time(i)+'" data-block="'+i+'" style="background:hsl('+(222-Math.max(0,v-7000)/3000*20)+' 76% '+(94-44*v/10000)+'%)"></button>').join('')+'</div><div class="scroller" id="blocks"></div></section>';
+ if(!r)return '<section class="card empty first"><h2>'+(busy?'Loading day-ahead prices…':'Waiting for market inputs')+'</h2><p>Regional ensemble · IEX India · 96 delivery blocks</p><a href="#sources">Check data sources →</a></section>';
+ const a=comparisons[selected],s=F.summary(r),err=errorOf(a?.curve,r.actual);
+ const state=selected===today()?' · Today':selected===target()?' · Tomorrow':'';
+ const key=(k,t,c)=>'<button class="legend '+(!layer[k]?'off':'')+'" data-key="'+k+'" aria-pressed="'+!!layer[k]+'"><i class="sw '+c+'"></i>'+t+'</button>';
+ const status=r.type==='Replay'?'Gridline replay · excluded from live MAE':r.type==='Issued'?(r.shared?'Scheduled forecast':'Local forecast')+' · '+stamp(r.fetched):r.type+' · excluded from live MAE';
+ const left=s.mae==null?'Awaiting IEX prices':(r.type==='Replay'?'Gridline replay MAE <b>':'Gridline MAE <b>')+s.mae.toFixed(2)+'</b>'+(err==null?'':' <span>Arborum MAE</span> <b>'+err.toFixed(2)+'</b>')+' p/kWh';
+ const facts= r.kind==='pair'?'Regional ensemble · 50/50':nameOf(r.kind);
+ return navDate()+'<section class="card mainplot"><div class="row titleline"><div class="tit"><h1>Day-ahead price forecast</h1><span>'+fullName(selected)+state+'</span></div><button id="export" aria-label="Export selected day as CSV">'+icon('download')+'Export CSV</button></div>'+
+ '<div class="row subline"><div class="switch"><button data-unit="m" class="'+(!perUnit?'active':'')+'">₹/MWh</button><button data-unit="k" class="'+(perUnit?'active':'')+'">₹/kWh</button></div><div class="comparison">'+left+'</div></div>'+
+ '<div id="detail" class="ribbon"></div><div class="unit">'+priceLabel()+'</div>'+
+ '<svg id="plot" class="plot" role="img" tabindex="0" aria-label="Gridline forecast, IEX actual and Arborum day-ahead price. Use left and right arrows to select a block."></svg>'+
+ '<div class="scrub"><input aria-label="Delivery block" id="slider" min="0" max="95" step="1" type="range" value="'+block+'"></div>'+
+ '<div class="keys">'+key('forecast','Gridline','')+(r.actual?key('actual','IEX actual','actual'):'')+(a?key('external','Arborum','external'):'')+(r.curve[0][1]!=null?key('band','Tree P10–P90','band'):'')+(r.previous.every(Number.isFinite)?key('previous','Previous day','yday'):'')+'</div>'+
+ '<div class="statusbar"><span>'+facts+'</span><span>'+status+'</span><a href="'+provider+'" target="_blank" rel="noreferrer">Arborum Labs · '+(a?'issued '+stamp(a.issued):'comparison unavailable')+' ↗</a></div></section>'+
+ below(r)+'<section class="card"><div class="row tableHead"><div><h2>Delivery blocks</h2><p>15-minute intervals · IST · ₹/kWh</p></div><select id="filter" aria-label="Filter delivery blocks">'+[['all','All 96 blocks'],['cap','High ceiling risk'],['morning','Morning · 06–10'],['solar','Midday · 10–15'],['eve','Evening · 18–22']].map(([v,t])=>'<option '+(filter===v?'selected':'')+' value="'+v+'">'+t+'</option>').join('')+'</select></div>'+
+ '<div class="heat" id="heat">'+r.curve.map(([v],i)=>'<button title="'+time(i)+' · '+money(v)+'" aria-label="'+time(i)+'" data-block="'+i+'" style="background:hsl('+(252-Math.max(0,v-7000)/3000*20)+' 76% '+(94-44*v/10000)+'%)"></button>').join('')+'</div><div class="scroller" id="blocks"></div></section>'
 }
-function blockTable(){
- let r=recordFor(selected);if(!r||!$('blocks'))return;
- const entries=r.curve.map((q,i)=>({q,i})).filter(({q,i})=>filter==='all'||filter==='cap'&&(r.kind==='pair'?q[3]>=.5:q[0]>=9999.995)||filter==='morning'&&i>=24&&i<40||filter==='solar'&&i>=40&&i<60||filter==='eve'&&i>=72&&i<88);
- $('blocks').innerHTML=entries.length?'<table><thead><tr><th>Block &nbsp; / &nbsp; Time</th><th>Forecast</th>'+(r.actual?'<th>Actual</th><th>Abs. error · p/kWh</th>':'')+'<th>Previous day</th><th>'+(r.kind==='pair'?'Tree P10':'P10')+'</th><th>'+(r.kind==='pair'?'Tree P90':'P90')+'</th><th>Cap probability</th></tr></thead><tbody>'+
- entries.map(({q,i})=>'<tr data-block="'+i+'"><td><span class="dim">'+String(i+1).padStart(2,'0')+'</span>'+time(i)+'</td><td class="mark">'+money(q[0])+'</td>'+(r.actual?'<td>'+money(r.actual[i])+'</td><td>'+(Math.abs(q[0]-r.actual[i])/10).toFixed(2)+'</td>':'')+'<td>'+money(r.previous[i])+'</td><td>'+money(q[1])+'</td><td>'+money(q[2])+'</td><td>'+pct(q[3])+'</td></tr>').join('')+'</tbody></table>':'<p class="pad">No blocks match this filter.</p>';
-}
-let chartWidth=0;
+let geometry;
 function draw(){
  const svg=$('plot'),r=recordFor(selected);if(!svg||!r)return;
- const W=svg.clientWidth,H=svg.clientHeight,L=30,T=14,R=W-16,B=H-32;
+ const W=svg.clientWidth,H=svg.clientHeight,narrow=W<620,L=narrow?41:80,R=W-(narrow?8:94),B=H-38,T=16;
  chartWidth=W;
- const x=i=>L+(R-L)*i/96,y=p=>T+(B-T)*(1-p/10000);
- const path=a=>a.map((p,i)=>(i?'L':'M')+x(i+.5).toFixed(2)+','+y(p).toFixed(2)).join('');
- const line=(a,c,w,dash='')=>'<path d="'+path(a)+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="'+dash+'"/>';
- let html='';
- for(let i=0;i<=10;i+=2)html+='<path d="M'+L+' '+y(i*1000)+'H'+R+'" stroke="#e4e9f1" stroke-dasharray="'+(i?'4 4':'')+'"/><text x="'+(L-10)+'" y="'+(y(i*1000)+4)+'" text-anchor="end">'+i+'</text>';
- for(let i=0;i<=96;i+=W<480?24:12)html+='<text x="'+x(i)+'" y="'+(B+21)+'" text-anchor="middle">'+E.hm(i)+'</text>';
- html='<g font-size="11" fill="#718097">'+html+'</g>';
- if(r.curve[0][1]!=null&&layer.band){
-  const hi=r.curve.map(a=>a[2]),lo=r.curve.map(a=>a[1]);
-  html+='<path d="'+path(hi)+lo.map((p,i)=>'L'+x(i+.5)+','+y(p)).reverse().join('')+'Z" fill="#dbe3ff" opacity=".82"/>';
+ const x=i=>L+(R-L)*i/96,y=v=>T+(B-T)*(1-v/12000);
+ const lines=[['forecast','Gridline','#8752ff',r.curve.map(q=>q[0])],['external','Arborum','#078780',comparisons[selected]?.curve],['actual','IEX actual','#061923',r.actual],['previous','Previous','#9baab9',r.previous.every(Number.isFinite)?r.previous:null]].filter(([k,,,a])=>layer[k]&&a);
+ geometry={x,y,lines,B,T};
+ let s='<g fill="#495f73" font-size="'+(narrow?10:12)+'">';
+ for(let i=0;i<=12000;i+=3000)s+='<path d="M'+L+' '+y(i)+'H'+R+'" stroke="#dfe6ef"/><text text-anchor="end" x="'+(L-(narrow?5:11))+'" y="'+(y(i)+4)+'">'+valueOfPrice(i)+'</text>';
+ for(let i=0;i<96;i+=narrow?24:8)s+='<text text-anchor="middle" x="'+x(i)+'" y="'+(B+27)+'">'+E.hm(i)+'</text>';
+ s+='</g>';
+ const path=a=>a.map((v,i)=>(i?'L':'M')+x(i+.5).toFixed(1)+' '+y(v).toFixed(2)).join('');
+ if(layer.band&&r.curve[0][1]!=null)s+='<path d="'+path(r.curve.map(q=>q[2]))+r.curve.map((q,i)=>'L'+x(i+.5)+' '+y(q[1])).reverse().join('')+'Z" fill="#eae2ff" opacity=".92"/>';
+ const ends=[];
+ for(const [k,title,color,v] of lines){
+  s+='<path data-trace="'+k+'" d="'+path(v)+'" stroke="'+color+'" stroke-width="'+(k==='forecast'?2.8:2)+'" stroke-linejoin="round" fill="none" '+(k==='previous'?'stroke-dasharray="5 4"':k==='external'?'stroke-dasharray="7 3"':'')+'/>';
+  ends.push({title,color,at:y(v.at(-1))})
  }
- if(layer.previous&&r.previous.every(Number.isFinite))html+=line(r.previous,'#98a3bc',1.7,'5 5');
- if(r.actual&&layer.actual)html+=line(r.actual,'#099374',2.25);
- html+=line(r.curve.map(a=>a[0]),'#344eee',2.8);
- svg.innerHTML=html+'<g id="marker"></g>';
- svg.onpointermove=e=>{if(!lockHover&&e.pointerType!=='touch')selectPoint(e)};
- function selectPoint(e){block=Math.min(95,Math.max(0,Math.floor((e.clientX-svg.getBoundingClientRect().left-L)*96/(R-L))));inspect()}
- svg.onclick=e=>{selectPoint(e);lockHover=!lockHover;inspect()};
- svg.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepBlock(e.key==='ArrowLeft'?-1:1)}if(e.key==='Escape'){lockHover=false;inspect()}};
+ ends.sort((a,b)=>a.at-b.at);
+ if(!narrow){
+  ends.forEach((v,i)=>v.pos=Math.max(v.at,i?ends[i-1].pos+17:T));
+  const excess=Math.max(0,(ends.at(-1)?.pos||0)-B);
+  for(const q of ends)s+='<text x="'+(R+6)+'" y="'+(q.pos-excess+4)+'" fill="'+q.color+'" font-size="12" font-weight="600">'+q.title+'</text>';
+ }
+ const price=r.curve.map(q=>q[0]);
+ if(layer.forecast)for(const i of new Set([price.indexOf(Math.min(...price)),price.indexOf(Math.max(...price))]))s+='<circle cx="'+x(i+.5)+'" cy="'+y(price[i])+'" r="10" fill="#9965ff40"/><circle cx="'+x(i+.5)+'" cy="'+y(price[i])+'" r="5.4" fill="white" stroke="#0b1b28" stroke-width="1.6"/>';
+ svg.innerHTML=s+'<g id="marker"></g>';
+ function select(e){block=Math.max(0,Math.min(95,Math.floor((e.clientX-svg.getBoundingClientRect().left-L)*96/(R-L))));inspect()}
+ svg.onpointermove=e=>{if(!lockHover&&e.pointerType==='mouse')select(e)};
+ svg.onclick=e=>{select(e);lockHover=!lockHover};
+ svg.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stepBlock(e.key==='ArrowLeft'?-1:1)}if(e.key==='Escape')lockHover=false};
+ $('slider').oninput=e=>{block=+e.target.value;lockHover=true;inspect()};
+ const active=document.querySelector('.daychip.selected');
+ if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth*.55);
  inspect()
 }
-function stepBlock(n){block=(block+n+96)%96;lockHover=true;inspect()}
+function stepBlock(n){block=Math.max(0,Math.min(95,block+n));lockHover=true;inspect()}
 function inspect(){
- const r=recordFor(selected),i=block;
- if(!r||!$('marker'))return;
- const [p,lo,hi,prob]=r.curve[i],H=$('plot').clientHeight,x=30+(chartWidth-46)*(i+.5)/96,y=14+(H-46)*(1-p/10000);
- $('marker').innerHTML='<line x1="'+x+'" x2="'+x+'" y1="9" y2="'+(H-31)+'" stroke="#697ff4" stroke-dasharray="4 3"/><circle cx="'+x+'" cy="'+y+'" r="9" fill="#334ddd" opacity=".17"/><circle cx="'+x+'" cy="'+y+'" r="5" stroke="#fff" fill="#334ddd" stroke-width="2"/>';
- const field=(a,b)=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>';
- $('detail').innerHTML='<div class="row"><h2>Block '+String(i+1).padStart(2,'0')+' <small> / 96</small></h2><div class="blockbar"><button class="mini-btn" aria-label="Previous block" data-arrow="-1">'+icon('prev')+'</button><button class="mini-btn" aria-label="Next block" data-arrow="1">'+icon('next')+'</button></div></div>'+
- '<div><div class="slot">'+time(i)+' <small>IST</small></div><div class="value">'+money(p)+' <small>/ kWh</small></div></div>'+
- '<div class="rail"><span style="left:'+(lo??p)/100+'%;width:'+((hi??p)-(lo??p))/100+'%"></span><i style="left:'+p/100+'%"></i></div>'+
- '<dl>'+(r.actual?field('Actual',money(r.actual[i])):'')+field('Previous day',money(r.previous[i]))+(r.kind==='pair'&&r.curve[i].length===6?field('LightGBM',money(r.curve[i][4]))+field('Transformer',money(r.curve[i][5])):field('P10–P90',lo==null?'—':money(lo)+' – '+money(hi)))+field('Cap probability',pct(prob))+'</dl>'+
- '<p class="under">'+(lockHover?'Block pinned. Click the curve to resume tracking.':'Hover or tap the curve to inspect a block. Click to pin.')+'</p>';
+ const i=block,r=recordFor(selected);
+ if(!r||!$('marker')||!geometry)return;
+ const {x,y,lines,B,T}=geometry,X=x(i+.5);
+ $('marker').innerHTML='<rect x="'+(X-4)+'" y="'+(T-4)+'" width="8" height="'+(B-T+4)+'" fill="#07182514"/>'+lines.map(([k,t,c,v])=>'<circle cx="'+X+'" cy="'+y(v[i])+'" r="4.8" fill="'+c+'" stroke="white" stroke-width="1.8"/>').join('');
+ const [price,lo,hi]=r.curve[i];
+ const field=(label,v,cls='')=>'<div class="'+cls+'"><small>'+label+'</small><strong>'+v+'</strong></div>';
+ $('detail').innerHTML=field('Block · IST',time(i))+field(r.kind==='pair'?'Gridline MCP':'Reference MCP',valueOfPrice(price),'violet')+field('Tree P10–P90',lo==null?'—':valueOfPrice(lo)+'–'+valueOfPrice(hi),'violet rangevalue')+field('Actual MCP',valueOfPrice(r.actual?.[i]))+field('Arborum MCP',valueOfPrice(comparisons[selected]?.curve[i]),'teal');
+ $('slider').value=i;$('slider').setAttribute('aria-valuetext',time(i));
  document.querySelectorAll('[data-block].active,[data-block].sel').forEach(e=>e.classList.remove('active','sel'));
  document.querySelectorAll('[data-block="'+i+'"]').forEach(e=>e.classList.add(e.tagName==='TR'?'sel':'active'))
 }
+
+function blockTable(){
+ let r=recordFor(selected);if(!r||!$('blocks'))return;
+ const entries=r.curve.map((q,i)=>({q,i})).filter(({q,i})=>filter==='all'||filter==='cap'&&(r.kind==='pair'?q[3]>=.5:q[0]>=9999.995)||filter==='morning'&&i>=24&&i<40||filter==='solar'&&i>=40&&i<60||filter==='eve'&&i>=72&&i<88);
+ $('blocks').innerHTML=entries.length?'<table><thead><tr><th>Block &nbsp; / &nbsp; Time</th><th>Gridline</th><th>Arborum</th>'+(r.actual?'<th>Actual</th><th>Abs. error · p/kWh</th>':'')+'<th>Previous day</th><th>'+(r.kind==='pair'?'Tree P10':'P10')+'</th><th>'+(r.kind==='pair'?'Tree P90':'P90')+'</th><th>Cap probability</th></tr></thead><tbody>'+
+ entries.map(({q,i})=>'<tr data-block="'+i+'"><td><span class="dim">'+String(i+1).padStart(2,'0')+'</span>'+time(i)+'</td><td class="mark">'+money(q[0])+'</td><td>'+money(comparisons[selected]?.curve[i])+'</td>'+(r.actual?'<td>'+money(r.actual[i])+'</td><td>'+(Math.abs(q[0]-r.actual[i])/10).toFixed(2)+'</td>':'')+'<td>'+money(r.previous[i])+'</td><td>'+money(q[1])+'</td><td>'+money(q[2])+'</td><td>'+pct(q[3])+'</td></tr>').join('')+'</tbody></table>':'<p class="pad">No blocks match this filter.</p>';
+}
+let chartWidth=0;
 function scheduledPanel(){
  const all=Object.entries(board?.runs||{}).sort(([a],[b])=>b.localeCompare(a));
  const scores=all.filter(([,r])=>r.score).map(([,r])=>r.score);
@@ -251,6 +343,7 @@ function sources(){
  source('Real-time market','D−2 and blocks ending by 08:00 IST on D−1 · used only for the full model.',o&&E.validDay(o.rtm?.[E.day(D,-1)],32)&&E.validDay(o.rtm?.[E.day(D,-2)]),o?.rtmTime,'https://www.iexindia.com/market-data/real-time-market/market-snapshot')+
  source('Open-Meteo · GFS','72-hour lead · six demand cities and four wind and solar sites.'+(w?' Saved run averages '+w.temp.toFixed(1)+' °C and '+w.wind.toFixed(1)+' m/s. Peak irradiance '+Math.round(w.sun)+' W/m².':''),!!o?.wx,o?.wxTime,'https://open-meteo.com/en/docs/previous-runs-api')+
  (paired()?source('Regional ensemble inputs','18 weather cities, 16 renewable sites and 32 reporting groups. Required report date '+fmt(E.day(D,-3))+'. The weather models use 48 h and 72 h forecasts.',!!o?.pairRows,o?.regionalTime||o?.fetched,'https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset'):'')+
+ source('Arborum Labs · comparison','Public DAM forecasts for '+Object.keys(comparisons).length+' available dates. Display only. Excluded from training, prediction and scheduled Gridline scores.',!!comparisons[D],compAt,provider)+
  source('Published clearing price','Actuals for '+fmt(D)+' appear only once all 96 blocks are available. Excluded from prediction inputs.',!!r?.actual,o?.actualTime,'https://www.iexindia.com/market-data/day-ahead-market/market-snapshot')+
  '</section><section class="card pad"><div class="row"><h2>Local forecast engine</h2>'+tag(paired()?'Regional ensemble':model?'Model loaded':'Reference only',model?'green':'amber')+'</div><p class="note">'+(paired()?'The forecast averages the LightGBM ceiling model and the mean of three four-layer transformers. Both use 146 inputs for price estimation. The classifier uses the original 113 inputs. P10–P90 and ceiling probabilities describe the tree component only. Missing regional inputs trigger a labeled fallback.':model?'The browser evaluates a LightGBM ceiling classifier and nine price quantiles. If weather or RTM is unavailable it uses a separate DAM-only model. Both models were fitted through 30 June 2025. The P10–P90 interval is an estimate, with no coverage guarantee.':'The reference uses the median for the same block yesterday, two days ago and one week ago. Reload the page to retry loading the ensemble.')+'</p>'+
  '<p class="note">Inference runs on this device. The ensemble uses GRID-INDIA data via <a href="https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset" target="_blank" rel="noreferrer">Grid-Sentinel</a>, aggregated and forecast under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Forecasts are bounded to ₹0–10/kWh. Check the market limits and data rights before any operational use.</p>'+
@@ -264,6 +357,7 @@ function render(){
  if(!recordFor(selected)&&dates().length)selected=dates().at(-1);
  view.innerHTML=route==='sources'?sources():route==='performance'?performanceView():forecast();
  note(issues());if(route==='forecast'){blockTable();draw()}
+ const last=$('lastUpdated');if(last)last.textContent=refreshAt?'Last updated at '+E.nowIST(Date.parse(refreshAt)).slice(11,16)+' IST':'Updating market data…';
 }
 function download(name,content,type){
  const u=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=u;a.download=name;
@@ -281,6 +375,7 @@ view.addEventListener('click',e=>{
  const el=e.target.closest('button,[data-block],[data-day]');if(!el)return;
  const d=el.dataset;
  if(el.closest('[data-day]'))showDay(el.closest('[data-day]').dataset.day);
+ if(d.unit){perUnit=d.unit==='k';render()}
  if(d.step)showDay(dates()[dates().indexOf(selected)+Number(d.step)]);
  if(d.arrow)stepBlock(+d.arrow);
  if(d.key){layer[d.key]=!layer[d.key];el.classList.toggle('off',!layer[d.key]);el.setAttribute('aria-pressed',layer[d.key]);draw()}
@@ -334,7 +429,7 @@ async function start(){
   try{if(!log[cache.D]||paired()&&log[cache.D].kind!=='pair')recordData(cache)}catch{err='Saved input snapshot was incomplete.'}
  }
  if(!recordFor(selected)&&dates().length)selected=dates().at(-1);
- if(recordFor(selected))block=F.summary(recordFor(selected)).minAt;
+ block=currentSlot();
  refresh();render();
  setInterval(()=>{if(!document.hidden)refresh()},900000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!refreshAt||Date.now()-Date.parse(refreshAt)>600000||cache?.D!==target()))refresh()});

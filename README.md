@@ -10,7 +10,7 @@ Serve only the static directory from this repository.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the local site](http://127.0.0.1:8000/) or [the live monitor](https://koosh0610.github.io/power-monitor/). The browser automatically loads the [regional model](docs/model/regional-v1.json.gz) and computes all 96 prices from the available inputs. The compressed file is about 10 MB. It contains the selected LightGBM and transformer weights, upstream coefficients, normalization and calendar data, 300 days of derived matching inputs, and aggregate backtest scores. Raw snapshots, personal browser logs and the full historical forecast archive are excluded.
+Open [the local site](http://127.0.0.1:8000/) or [the live monitor](https://koosh0610.github.io/power-monitor/). The browser automatically loads the [regional model](docs/model/regional-v1.json.gz) and computes all 96 prices from the available inputs. The compressed file is about 10 MB. It contains the selected LightGBM and transformer weights, upstream coefficients, normalization and calendar data, 305 days of derived matching inputs, and aggregate backtest scores. Raw snapshots, personal browser logs and the full historical forecast archive are excluded.
 
 ## Daily forecast and errors
 
@@ -25,10 +25,18 @@ These are scheduled starts. GitHub queues, publication timing and the public fee
 
 The **Scheduled forecasts** view reports MAE, RMSE, bias and previous-day baseline error in paise/kWh. Choose a date for its forecast and available actuals. Raw actuals and prior prices are queried from IEX in the browser for recent days. Use **Historical backtest** to see separate retrospective results. The main 488-day MAE was 41.16, followed by 40.41 on 53 later days. Neither value measures live accuracy. Missing forecasts, delayed previews and reconstructions never enter the scheduled series.
 
+## Three-way comparison
+
+Select **Today** or **Tomorrow** in Forecast. The purple curve is Gridline, black is the IEX clearing price and dashed teal is the public [Arborum Labs DAM forecast](https://power.arborum.ai/markets/). All three use the same 96 IST intervals. The legend toggles series and the slider selects a block. Daily MAE uses paise/kWh regardless of display units. A Gridline **Replay** is reconstructed with currently available inputs and can contain revisions. Use Scheduled forecasts for prospective evaluation.
+
+[Publish market monitor](https://github.com/Koosh0610/power-monitor/actions/workflows/monitor.yml) runs on main pushes and at approximately 00:12, 10:12, 11:42 and 16:12 IST. It reads only dates listed as open, today or next on Arborum’s public dashboard. This optional third-party comparison has no role in training, inference or scheduled scoring. It can disappear if access, availability or format changes. The page drops comparisons older than 30 hours. No redistribution license was located. Check with Arborum before further reuse.
+
+The build generates temporary public files under docs using `node tools/compare.cjs` and `node tools/recent.cjs`. They are excluded from Git. These commands are optional for local previews. The schedule for issuing Gridline forecasts is independent of this build.
+
 ## GitHub Pages
 
 1. Review `git ls-files` and the history before pushing to a repository you control. Keep all private files out of Git. The public root is **docs/**. Relative asset URLs support project subpaths.
-2. In **Settings → Pages**, select **Deploy from a branch**, choose **main** and **/docs**, then save. See the [GitHub Pages publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+2. In **Settings → Pages**, select **GitHub Actions** and run **Publish market monitor** on **main**. See the [GitHub Pages publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 3. Open the resulting website in a clean browser. Check the regional ensemble curve and the input status. Test from the deployed origin because providers can change cross-origin access. Keep personal logs local.
 
 Treat the site as public unless you have verified access restrictions. A private source repository alone does not guarantee a private site. GitHub project paths on the same host share browser storage. Never put keys, exports, embedded private HTML or raw snapshots under `docs/`. The private directory is ignored by Git. Anyone who receives the self-contained HTML can read its model and history. The page contacts the feed operators directly with dates, locations and ordinary network metadata. Its code never posts model weights, forecasts or history.

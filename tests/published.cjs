@@ -3,7 +3,7 @@ const {weights,update}=require('../tools/daily.cjs'),E=require('../docs/engine.j
 const pack=weights();
 test('public artifact contains the ensemble without raw tables, portable model or forecast log',()=>{
  assert.equal(pack.models.length,3);assert.equal(pack.net.prob.length,240);assert.equal(Object.keys(pack.net).length,13);
- assert.equal(Object.keys(pack.context.history).length,300);assert.deepEqual(pack.archive,{});assert.ok(!pack.fallback);
+ assert.equal(Object.keys(pack.context.history).length,305);assert.deepEqual(pack.archive,{});assert.ok(!pack.fallback);
  for(const k of ['state','grid','scada'])assert.deepEqual(pack.context[k],{});
  assert.equal(pack.benchmark[0].mae.toFixed(2),'41.16')
 });
