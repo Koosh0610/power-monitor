@@ -12,7 +12,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 Open [the local site](http://127.0.0.1:8000/). It has no build step, analytics, API keys, external scripts or server-side inference. On a fresh browser, the reference curve is the median price at the same time one, two and seven days earlier. It has no uncertainty estimates. This is a research tool. Verify market rules, provider access terms and forecast reliability before relying on it.
 
-If you have a trusted Gridline model file, choose **Data sources → Import model** and select `model.json`. This activates local LightGBM predictions, P10–P90 estimates, ceiling risk and the historical model archive. Imported weights are stored in IndexedDB. Forecasts are stored in localStorage. These are origin-specific, readable by code on that origin, and may be cleared. A different browser or device starts a separate record. Export the log periodically. Use a dedicated trusted origin or the private offline file for sensitive data. Clearing site data removes the browser copy.
+If you have a trusted Gridline model file, choose **Data sources → Import model** and select **ensemble.json** for the regional pair. The private Gridline.html already contains the ensemble. The older model.json runs only the smaller portable forecast. Imported weights are stored in IndexedDB. Forecasts are stored in localStorage. These are origin-specific, readable by code on that origin, and may be cleared. A different browser or device starts a separate record. Export the log periodically. Use a dedicated trusted origin or the private offline file for sensitive data. Clearing site data removes the browser copy.
 
 ## GitHub Pages
 
@@ -21,6 +21,14 @@ If you have a trusted Gridline model file, choose **Data sources → Import mode
 3. Open the resulting website in a clean browser. Check the reference curve and the input status. Test from the deployed origin because providers can change cross-origin access. Keep the private model local.
 
 Treat the site as public unless you have verified access restrictions. A private source repository alone does not guarantee a private site. GitHub project paths on the same host share browser storage. Never put keys, exports, embedded private HTML, model weights or snapshots under `docs/`. The private directory is ignored by Git. Anyone who receives the self-contained HTML can read its model and history. The page contacts the feed operators directly with dates, locations and ordinary network metadata. Its code never posts model weights, forecasts or history.
+
+## Regional ensemble
+
+The private build runs the selected research models entirely on the device. The point forecast averages the LightGBM ceiling model and a three-seed mean of transformer prices. Each network has two residual convolutions followed by four attention layers. The 12 conditional quantiles and networks use 146 features. The ceiling classifier uses the first 113. The chart band and ceiling probability are specific to LightGBM. The saved CSV shows both component prices for new full runs. Historical archive entries retain the ensemble point and ceiling probability.
+
+The feature builder uses 300 prior days of same-block comparisons and up to 180 earlier daily shapes. It reconstructs demand for 32 reporting groups, five regional evening peaks, wind and solar profiles and regional net load. Three additional weather requests use archived forecasts at nominal 48 and 72 hour leads. These are cached by delivery day in the tab. Grid inputs include the daily, state and SCADA CSVs from [Grid-Sentinel](https://github.com/Deducinnamoroll/Grid-Sentinel/tree/main/Dataset). The page fetches them when its local history lacks the required D−3 date. It excludes newer reports from features. Each grid refresh can transfer about 19 MB before compression. GRID-INDIA data via Deducinnamoroll is normalized, aggregated and transformed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+The initial private bundle has dated history. New matching inputs are stored in IndexedDB. The browser can rebuild up to 14 missing days if feeds are available. For longer gaps or dates beyond the included calendar, refresh the offline research history and rebuild the bundle. Keep this page visible for automatic checks. A missing upstream input triggers a saved-data warning or a labeled portable preview. Only full ensemble runs can qualify for the ensemble on-time record. A reference-only public page needs the trusted bundle before running the ensemble. No model is committed here.
 
 ## What updates at runtime
 
@@ -31,7 +39,7 @@ Treat the site as public unless you have verified access restrictions. A private
 | [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api) | GFS at a nominal 72-hour lead, six cities and four renewable sites | Three UTC dates provide two IST days. Temperature, humidity, 80 m wind and shortwave radiation are combined into block features. |
 | IEX DAM for delivery day D | Separate check for publication | Any published block prevents issuance. All 96 prices are required to score a day. |
 
-With the model imported, missing weather or RTM invokes the 54-input DAM-only preview. The full model uses 97 inputs. Each model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. The range is an estimate and coverage can fall below 80%. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
+The smaller portable fallback uses 97 inputs. Missing base weather or RTM invokes the 54-input DAM-only preview. Each portable model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. The range is an estimate and coverage can fall below 80%. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
 
 Refresh runs on opening, manually and every 15 minutes while visible. Keep the browser awake in the foreground between **08:00 and 10:00 IST on D−1**. The first fresh full-model run in that window with a successful unpublished-result check is frozen. Fresh refreshes reconcile subsequent actuals, including recent missed results from the 28-day history. Cached snapshots, partial models, replays and late previews cannot enter the on-time score. Device time and local storage are user-controlled. These logs are for personal evaluation. Static hosting cannot run this page on a schedule when the browser is closed.
 
@@ -56,3 +64,18 @@ node tests/parity.cjs
 The parity test also requires a complete `private/snapshot.json`. It checks both model variants against native predictions and exercises the issue rules. Recreate the private HTML after changing site code or weights. No retraining takes place in the browser.
 
 Market data comes from Indian Energy Exchange. Weather data comes from [Open-Meteo](https://open-meteo.com/) using GFS forecasts, interpolated and aggregated under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Review [provider usage plans](https://open-meteo.com/en/pricing) and IEX terms before broader use or redistribution.
+
+
+### Rebuilding the regional model bundle
+
+Keep the original research tree alongside this repository. The export script uses the saved discovery checkpoints, classifier, quantile files, research CSVs and upstream training recipes. Use the original research Python environment including pandas, holidays, LightGBM, scikit-learn and safetensors. If present, the portable model is embedded as a fallback. The dated market and regional snapshot must have matching coverage. The online browser can extend recent history beyond the offline snapshot.
+
+```sh
+python3 tools/ensemble.py
+node tests/pair.cjs
+node tools/grab.cjs
+node --test tests/engine.test.cjs tests/live-pair.cjs
+node tools/pack.cjs
+```
+
+The parity test needs the two temporary binary arrays generated by the exporter. The snapshot step needs public feeds and locally available grid history for that date. Rebuild only in a working copy. Preserve historical issue files. The scripts are scoped to the frozen research panel. They do not install a scheduler.

@@ -12,3 +12,6 @@ model.json
 snapshot.json
 gridline-*.json
 gridline-*.csv
+ensemble.json
+regional.json
+pair-*.bin
