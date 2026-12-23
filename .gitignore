@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+__pycache__/
+*.pyc
+private/
+*.log
+.env*
+docs/data/
+
+Gridline.html
+model.json
+snapshot.json
+gridline-*.json
+gridline-*.csv
