@@ -23,6 +23,7 @@ function update(board,data,pack,stamp){
   }
   if(!r.score&&E.validDay(actual)&&E.validDay(prev)){
    r.score=U.score(r.curve,actual.map(x=>x[0]),prev.map(x=>x[0]));
+   r.score.accuracy=Race.dayScore(r.curve.map(x=>x[0]),actual.map(x=>x[0]))?.accuracy??null;
    r.scored=stamp()
   }
  }

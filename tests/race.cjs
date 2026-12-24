@@ -2,6 +2,23 @@ const test=require('node:test'),a=require('node:assert/strict');
 const C=require('../docs/race.js'),E=require('../docs/engine.js'),M=require('../tools/race.cjs'),p=M.weights();
 const D='2026-12-25',stamp='2026-12-24T03:00:00Z',late='2026-12-24T04:30:01Z';
 const price=v=>Array(96).fill(v);
+test('day accuracy uses 96 equally weighted percentage errors, independent of display units',()=>{
+ const y=price(4000),p=price(3600);
+ y.fill(1000,0,48);p.fill(1200,0,48);
+ const s=C.dayScore(p,y);
+ a.ok(Math.abs(s.accuracy-85)<1e-10);a.equal(s.mae,30);
+ a.ok(Math.abs(C.dayScore(p.map(x=>x/1000),y.map(x=>x/1000)).accuracy-85)<1e-10);
+ a.equal(C.dayScore(y,y).accuracy,100);
+ a.equal(C.dayScore(price(3000),price(1000)).accuracy,-100)
+});
+test('no partial scores or division by zero, MAE still valid at zero',()=>{
+ const y=price(2000);y[0]=0;
+ const s=C.dayScore(price(2000),y);
+ a.equal(s.accuracy,null);a.equal(s.mae,200/96);
+ for(const bad of [null,price(1).slice(1),price(null),price(NaN),Array(96)]){
+  a.equal(C.dayScore(bad,y),null);a.equal(C.dayScore(y,bad),null)
+ }
+});
 const rows=price(0).map((_,i)=>{const r=Array(146).fill(0);r[0]=i;r[4]=3200+i;return r});
 const query={delivery:D,checked:stamp,rows},result={delivery:D,kumo:price(3500)};
 const record=()=>({runs:{[D]:{curve:price(0).map(()=>[3000,2300,3600,0,2900,3100]),fetched:stamp}}});
@@ -46,6 +63,9 @@ test('daily reconciliation gives all models the same 96 outcomes and preserves p
  update(b,data,pack,()=>late);a.equal(C.results(b.runs).scored.length,0);
  data.actual[D]=prior;update(b,data,pack,()=>late);
  a.equal(C.results(b.runs).scored.length,1);a.equal(r.race.scores[0].mae,r.score.mae);
+ a.equal(r.score.accuracy,93.75);
+ a.equal(r.race.scores[0].accuracy,r.score.accuracy);
+ a.ok(r.race.scores.every(s=>Number.isFinite(s.accuracy)));
  a.equal(JSON.stringify(r.race.raw),raw);
  const snap=JSON.stringify(r);data.actual[D]=price(2500).map(x=>[x,1,1,1]);
  update(b,data,pack,()=>late);a.equal(JSON.stringify(r),snap)

@@ -5,7 +5,7 @@ const Race=(()=>{
  const F=typeof Feed==='undefined'?require('./feed.js'):Feed;
  const P=typeof Pair==='undefined'?require('./pair.js'):Pair;
  const id='dam-01',cap=v=>Math.min(10000,Math.max(0,v));
- const vector=a=>Array.isArray(a)&&a.length===96&&a.every(v=>Number.isFinite(v)&&v>=0&&v<=10000);
+ const vector=a=>Array.isArray(a)&&a.length===96&&Array.from(a).every(v=>Number.isFinite(v)&&v>=0&&v<=10000);
  const {check}=P;
  function open(p){
   check(p.id===id&&p.through==='2025-06-30');
@@ -103,14 +103,18 @@ const Race=(()=>{
   return q?.id===id&&Number.isFinite(Date.parse(q.fetched))&&Number.isFinite(Date.parse(r.fetched))&&Date.parse(q.fetched)>=Date.parse(r.fetched)&&F.onTime(d,r.fetched)&&F.onTime(d,q.fetched)&&r.curve?.length===96&&
    vector(r.curve.map(a=>a[0]))&&[q.v2,q.v3,q.raw,q.kumo].every(vector)
  }
+ // Each quarter-hour has equal weight. A zero clearing price makes MAPE undefined.
+ function dayScore(prices,actual){
+  if(!vector(prices)||!vector(actual))return null;
+  const e=prices.map((v,i)=>(v-actual[i])/10);
+  const accuracy=actual.includes(0)?null:100*(1-E.mean(prices.map((v,i)=>Math.abs(v-actual[i])/actual[i])));
+  return {accuracy,mae:E.mean(e.map(Math.abs)),bias:E.mean(e),rmse:Math.sqrt(E.mean(e.map(v=>v*v)))}
+ }
  function score(r,actual,stamp){
   check(vector(actual));
   const q=r.race;
   if(q.scores)return;
-  q.scores=[r.curve.map(a=>a[0]),q.v2,q.v3].map(a=>{
-   const e=a.map((v,i)=>(v-actual[i])/10);
-   return {mae:E.mean(e.map(Math.abs)),bias:E.mean(e),rmse:Math.sqrt(E.mean(e.map(v=>v*v)))}
-  });
+  q.scores=[r.curve.map(a=>a[0]),q.v2,q.v3].map(a=>dayScore(a,actual));
   q.residuals=residuals(q.raw,actual);q.scored=stamp
  }
  function results(runs){
@@ -123,6 +127,6 @@ const Race=(()=>{
   });
   return {eligibleDays,scored,stats}
  }
- return {id,open,load,predict,matches,blend,residuals,correct,infer,vector,eligible,score,results}
+ return {id,open,load,predict,matches,blend,residuals,correct,infer,vector,eligible,dayScore,score,results}
 })();
 if(typeof module!=='undefined')module.exports=Race;

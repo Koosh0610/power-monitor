@@ -14,7 +14,7 @@ Open [the local site](http://127.0.0.1:8000/) or [the live monitor](https://koos
 
 ## Live model comparison
 
-[Performance → Scheduled forecasts](https://koosh0610.github.io/power-monitor/#performance) opens with the comparison. **Gridline v1** is the regional ensemble, **v2** the regional trial 434 LightGBM, and **v3** the ordinary-input Kumo Large blend with two tree fits, similar auctions and daily correction. Choose the delivery date on Forecast to compare quarter-hour curves. Click legend items to hide or show them. The v1 range applies only to its tree component.
+[Performance → Scheduled forecasts](https://koosh0610.github.io/power-monitor/#performance) opens with the comparison. **Gridline v1** is the regional ensemble, **v2** the regional trial 434 LightGBM, and **v3** the ordinary-input Kumo Large blend with two tree fits, similar auctions and daily correction. Choose the delivery date on Forecast to compare quarter-hour curves. Use the switches above the chart to control each line and its block price. The browser remembers your settings.
 
 The [additional models](docs/model/challengers-v1.json.gz) add about 1.4 MB compressed to the page. JavaScript runs v1, the three new tree fits, matching, blending and correction. The scheduled workflow fetches the pinned NVIDIA checkpoint from Hugging Face and computes the Kumo component on CPU. The browser uses those 96 Kumo values to reproduce the v3 calculation. There is no client installation. [Model definitions and export instructions](tools/RACE.md)
 
@@ -43,7 +43,15 @@ Both workflows share [GitHub’s scheduler](https://docs.github.com/en/actions/r
 
 ## DAM display
 
-Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. Select **v1 · 80% range** to toggle shading and the range readout. The lower and upper limits are the tree model’s estimated 10th and 90th percentiles. They may coincide at the ceiling, and the combined ensemble can fall outside these tree estimates. The interval has no guaranteed coverage. The DAM chart, block table, performance panels and CSV exports omit the previous-day comparison. Lagged prices remain model inputs.
+Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. The chart, block readout and price CSV show point forecasts. The line switches have no effect on scoring.
+
+### Day accuracy
+
+Select a delivery date on Forecast to see accuracy and MAE for each available Gridline forecast and Arborum. The same 96 IEX clearing prices are used for every model. Day accuracy equals 100% minus mean absolute percentage error (MAPE). Each quarter-hour has equal weight. The percentage is calculated before display rounding. MAE is in paise/kWh.
+
+This calculation reproduced [Arborum’s public DAM scores](https://power.arborum.ai/markets/) for all six settled dates from 19 to 24 December 2026. The comparison feed rounds forecasts to ₹0.01/MWh, so the last digit can differ. The observed days had positive prices. Gridline leaves accuracy blank for any day with a zero clearing price and still reports MAE. Large relative errors can produce negative accuracy. Low prices have a strong influence, so scheduled model rankings continue to use MAE.
+
+Pending means the complete result is unavailable. No forecast means there is no corresponding prediction to score. Preview and replay rows are labeled and excluded from live rankings. Performance and its CSV exports retain the daily accuracy for scheduled Gridline models. Arborum is only compared on the recent Forecast view.
 
 ## Market overlays
 
@@ -78,7 +86,7 @@ The hosted model starts with a frozen set of matching vectors. The public daily 
 | [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api) | GFS at a nominal 72-hour lead, six cities and four renewable sites | Three UTC dates provide two IST days. Temperature, humidity, 80 m wind and shortwave radiation are combined into block features. |
 | IEX DAM for delivery day D | Separate check for publication | Any published block prevents issuance. All 96 prices are required to score a day. |
 
-The optional private portable fallback uses 97 inputs. Missing base weather or RTM invokes the 54-input DAM-only preview. Each portable model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. The range is an estimate and coverage can fall below 80%. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
+The optional private portable fallback uses 97 inputs. Missing base weather or RTM invokes the 54-input DAM-only preview. Each portable model has a ceiling classifier and nine quantile regressors for prices below the ceiling. A numerical JavaScript tree evaluator combines these into unconditional percentiles bounded by ₹0–10/kWh. The chart uses the median. Price fields are ₹/MWh internally, ₹/kWh in CSV and paise/kWh for errors.
 
 The page refreshes every 15 minutes while visible, on opening and on demand. Browser records are local and separate from the shared daily job. Model predictions use an assumed ₹10/kWh ceiling. Verify market rules, data rights and accuracy before operational use.
 
