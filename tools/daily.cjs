@@ -1,4 +1,5 @@
 // Runs under GitHub Actions. Only new on-time forecasts and aggregate errors are shared.
+const Race=require('../docs/race.js'),comparison=require('./race.cjs');
 const fs=require('node:fs'),zlib=require('node:zlib');
 const E=require('../docs/engine.js'),F=require('../docs/feed.js'),L=require('../docs/live.js'),U=require('../docs/public.js');
 function weights(){
@@ -17,6 +18,9 @@ function update(board,data,pack,stamp){
  }
  for(const [d,r] of Object.entries(board.runs)){
   const actual=d===D?data.actual?.[d]:data.dam?.[d],prev=data.dam?.[E.day(d,-1)];
+  if(Race.eligible(d,r)&&!r.race.scores&&E.validDay(actual)&&E.validDay(prev)){
+   Race.score(r,actual.map(x=>x[0]),stamp())
+  }
   if(!r.score&&E.validDay(actual)&&E.validDay(prev)){
    r.score=U.score(r.curve,actual.map(x=>x[0]),prev.map(x=>x[0]));
    r.scored=stamp()
@@ -42,7 +46,7 @@ async function main(file){
  const data=await F.load(D);
  if(!data.dam)throw Error('Prior auctions unavailable');
  let problem;
- if(!board.runs[D]&&(!pack.context.history[D]||F.onTime(D,now()))){
+ if((!board.runs[D]&&!pack.context.history[D])||(!board.runs[D]?.race&&F.onTime(D,now()))){
   try{await L.extend(data,pack,null)}catch(e){problem=e.message}
  }
  data.fetched=now();
@@ -50,6 +54,14 @@ async function main(file){
  update(board,data,pack,now);
  console.log({delivery:D,status:board.status,checked:board.checked,scored:Object.values(board.runs).filter(r=>r.score).length,missing:Object.keys(data.errors),problem});
  fs.writeFileSync(file,JSON.stringify(board));
+ if(process.argv[3]&&F.onTime(D,now())&&!board.runs[D]?.race){
+  try{
+   const q=comparison.candidate(board,data,pack);
+   if(q)fs.writeFileSync(process.argv[3],JSON.stringify(q));
+   else problem=problem||'No matching pre-auction rows'
+  }catch(e){problem=e.message}
+  if(problem)console.warn('Challengers pending:',problem)
+ }
  if(problem||data.errors.actual||board.status==='waiting')process.exitCode=2
 }
 if(require.main===module)main(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1});

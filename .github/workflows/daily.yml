@@ -31,15 +31,48 @@ jobs:
           else
             git worktree add --orphan -b daily "$RUNNER_TEMP/record"
           fi
-      - name: Issue and score
+      - name: Run v1, score completed auctions and prepare identical inputs
+        id: issue
         run: |
           result=0
-          node tools/daily.cjs "$RUNNER_TEMP/record/monitor.json" || result=$?
+          node tools/daily.cjs "$RUNNER_TEMP/record/monitor.json" "$RUNNER_TEMP/inputs.json" || result=$?
           if [ "$result" = 1 ]; then exit 1; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          if test -s "$RUNNER_TEMP/inputs.json"; then echo "ready=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Save scheduled record
+        run: |
           cd "$RUNNER_TEMP/record"
           git add -- monitor.json
           if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update forecast record"
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Record issued forecast and settled errors"
             git push origin HEAD:refs/heads/daily
           fi
-          exit "$result"
+      - uses: actions/setup-python@v6
+        if: steps.issue.outputs.ready == 'yes'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/kumo-requirements.txt
+      - uses: actions/cache@v5
+        if: steps.issue.outputs.ready == 'yes'
+        with:
+          path: ~/.cache/huggingface/hub
+          key: kumo-regressor-745e0e5d97e4256d
+      - name: Verified Kumo Large forecast and matched lock
+        if: steps.issue.outputs.ready == 'yes'
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DISABLE_XET: '1'
+          HF_HUB_DOWNLOAD_TIMEOUT: '90'
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+          python -m pip install -r tools/kumo-requirements.txt
+          python tools/kumo.py "$RUNNER_TEMP/inputs.json" "$RUNNER_TEMP/output.json"
+          node tools/race.cjs "$RUNNER_TEMP/record/monitor.json" "$RUNNER_TEMP/inputs.json" "$RUNNER_TEMP/output.json"
+          cd "$RUNNER_TEMP/record"
+          git add -- monitor.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Lock Gridline comparison for the next DAM auction"
+          git push origin HEAD:refs/heads/daily
+      - name: Check source availability
+        if: steps.issue.outputs.result == '2'
+        run: exit 2

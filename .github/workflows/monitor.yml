@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Check forecasts and comparison safeguards
-        run: node --test tests/engine.test.cjs tests/published.cjs tests/comparison.cjs
+        run: node --test tests/engine.test.cjs tests/published.cjs tests/comparison.cjs tests/race.cjs
       - name: Read public Arborum comparison
         run: node tools/compare.cjs
       - name: Reconstruct recent Gridline curves
