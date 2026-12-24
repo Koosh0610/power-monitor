@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{--ink:#153730;--mute:#596e68;--line:#dae3dd;--soft:#f3f5ef;--blue:#006f53;--green:#0a8267;--purple:#d06916;--warm:#a2520b;--pad:24px;color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;background:var(--soft)}
+:root{--ink:#153730;--mute:#596e68;--line:#dae3dd;--soft:#f3f5ef;--blue:#006f53;--green:#0a8267;--v3:#8422b6;--arborum:#ce5900;--warm:#a2520b;--pad:24px;color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;background:var(--soft)}
 body,h1,h2,h3,p{margin:0}body{min-width:315px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 button,input,select{font:inherit;color:inherit}button,select,.date{border:1px solid #cedbd4;background:white;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;font-weight:550;font-size:13px;padding:10px 14px;cursor:pointer;white-space:nowrap}
 button:hover,select:hover{background:#e8f3ea;border-color:#93b4a5}button:disabled{opacity:.46;cursor:default}
@@ -66,7 +66,7 @@ nav a{color:#bed0c9}nav a.on,nav a:hover{color:#c5f77e;border-color:#c5f77e}
 .switch button[aria-pressed=true]{background:white;color:var(--ink);border-color:var(--line);box-shadow:0 1px 2px #10362b0c}
 .keys{gap:19px;margin:19px 0 12px}
 .legend{font-size:13px;color:var(--ink)}.legend:hover{color:var(--blue);background:transparent}.legend.off{opacity:.6}
-.sw{border-color:#008463}.sw.external{border-top:3px dashed #d06916;border-radius:0}
+.sw{border-color:#008463}.sw.external{border-top:3px dashed var(--arborum);border-radius:0}
 .sw.actual{border-color:#263755}.sw.band{background:#d9f1e6;border-color:#a4d4bf}
 .plot{height:clamp(268px,33vh,370px)}
 .scrub{margin:1px 18px 12px 58px;display:flex}
@@ -139,11 +139,11 @@ nav a{color:#bed0c9}nav a.on,nav a:hover{color:#c5f77e;border-color:#c5f77e}
 @media(max-width:350px){.daychip{min-width:calc((100% - 12px)/3)}}
 .racebar,.comparetop,.matchnote{padding:18px var(--pad)}
 .racebar{padding:0 2px 12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;color:var(--mute);font-size:13px}
-.racebar a{font-weight:600}.pricev2 strong{color:#375ad3}.pricev3 strong{color:#af276c}
-.sw.v2,.sw.v3{border-radius:0;border-top:3px dotted #375ad3}.sw.v3{border-top:3px dashed #b42c75}
+.racebar a{font-weight:600}.pricev2 strong{color:#375ad3}.pricev3 strong{color:var(--v3)}
+.sw.v2{border-radius:0;border-top:3px dotted #375ad3}.sw.v3{border-color:var(--v3)}
 .comparetop{flex-wrap:wrap}.matchgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 var(--pad)}
 .entry{background:#f2f8f4;border-top:3px solid #008463;border-radius:6px;padding:16px}
-.entry.v2{border-color:#375ad3;background:#f3f6fe}.entry.v3{border-color:#b42c75;background:#fcf5f8}
+.entry.v2{border-color:#375ad3;background:#f3f6fe}.entry.v3{border-color:var(--v3);background:#f9f5ff}
 .entry strong{display:block;font-size:31px;margin:10px 0 4px;letter-spacing:-1px}
 .entry .row{min-height:26px;flex-wrap:wrap;gap:5px}.entry .pill{padding:2px 7px}
 .matchnote p,.compare details p{margin-top:5px}
@@ -153,9 +153,19 @@ nav a{color:#bed0c9}nav a.on,nav a:hover{color:#c5f77e;border-color:#c5f77e}
 @media(max-width:740px){
  .matchgrid{grid-template-columns:1fr;gap:7px}
  .entry{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 13px;border-top:0;border-left:3px solid #008463}
- .entry.v2{border-color:#375ad3}.entry.v3{border-color:#b42c75}
+ .entry.v2{border-color:#375ad3}.entry.v3{border-color:var(--v3)}
  .entry strong{grid-column:2;grid-row:1/3;margin:0;font-size:25px}
  .entry p{grid-column:1/-1;font-size:11px}.entry p:first-of-type{grid-column:1}
  .entry .row{justify-content:start}.comparetop .line{gap:5px}.comparetop button,.comparetop select{font-size:12px;padding:9px 8px}
  .racebar{font-size:12px}.mainplot .keys{gap:7px 13px}
+}
+
+.sw.external{position:relative}
+.sw.external::after{box-sizing:border-box;content:"";position:absolute;top:-6px;left:50%;width:9px;height:9px;background:white;border:2px solid var(--arborum);transform:translateX(-50%) rotate(45deg)}
+@media (hover:hover){
+.keys:has([data-key="forecast"][aria-pressed="true"]:is(:hover,:focus-visible)) + #plot :is([data-series]:not([data-series="forecast"]),#marker){opacity:.15}
+.keys:has([data-key="v2"][aria-pressed="true"]:is(:hover,:focus-visible)) + #plot :is([data-series]:not([data-series="v2"]),#marker){opacity:.15}
+.keys:has([data-key="v3"][aria-pressed="true"]:is(:hover,:focus-visible)) + #plot :is([data-series]:not([data-series="v3"]),#marker){opacity:.15}
+.keys:has([data-key="external"][aria-pressed="true"]:is(:hover,:focus-visible)) + #plot :is([data-series]:not([data-series="external"]),#marker){opacity:.15}
+.keys:has([data-key="actual"][aria-pressed="true"]:is(:hover,:focus-visible)) + #plot :is([data-series]:not([data-series="actual"]),#marker){opacity:.15}
 }

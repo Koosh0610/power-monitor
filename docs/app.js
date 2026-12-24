@@ -266,7 +266,7 @@ function draw(){
  chartWidth=W;
  const x=i=>L+(R-L)*i/96,y=v=>T+(B-T)*(1-v/12000);
  const v=versions(selected);
- const lines=[['forecast','Gridline v1','#008463',r.curve.map(q=>q[0])],['v2','Gridline v2','#375ad3',v?.v2],['v3','Gridline v3','#b42c75',v?.v3],['external','Arborum','#d06916',comparisons[selected]?.curve],['actual','IEX actual','#263755',r.actual]].filter(([k,,,a])=>layer[k]&&a);
+ const lines=[['forecast','Gridline v1','#008463',r.curve.map(q=>q[0])],['v3','Gridline v3','var(--v3)',v?.v3],['v2','Gridline v2','#375ad3',v?.v2],['external','Arborum','var(--arborum)',comparisons[selected]?.curve],['actual','IEX actual','#263755',r.actual]].filter(([k,,,a])=>layer[k]&&a);
  geometry={x,y,lines,B,T};
  let s='<g fill="#5d6c68" font-size="'+(narrow?10:12)+'">';
  for(let i=0;i<=12000;i+=3000)s+='<path d="M'+L+' '+y(i)+'H'+R+'" stroke="#e1e8e5"/><text text-anchor="end" x="'+(L-(narrow?5:11))+'" y="'+(y(i)+4)+'">'+valueOfPrice(i)+'</text>';
@@ -276,7 +276,16 @@ function draw(){
  if(layer.band&&r.curve[0][1]!=null)s+='<path d="'+path(r.curve.map(q=>q[2]))+r.curve.map((q,i)=>'L'+x(i+.5)+' '+y(q[1])).reverse().join('')+'Z" fill="#d9f1e6" opacity=".92"/>';
 
  for(const [k,title,color,v] of lines){
-  s+='<path data-trace="'+k+'" d="'+path(v)+'" stroke="'+color+'" stroke-width="'+(k==='forecast'?2.8:2)+'" stroke-linejoin="round" fill="none" '+(k==='external'?'stroke-dasharray="7 3"':k==='v2'?'stroke-dasharray="3 3"':k==='v3'?'stroke-dasharray="10 3"':'')+'/>';
+  const dash=k==='external'?'8 5':k==='v2'?'3 3':'none';
+  const width=k==='forecast'?2.8:k==='v3'?2.6:k==='external'?2.4:2;
+  s+='<g data-series="'+k+'"><path data-trace="'+k+'" d="'+path(v)+'" stroke="'+color+'" stroke-width="'+width+'" stroke-linejoin="round" fill="none" stroke-dasharray="'+dash+'"/>';
+  if(k==='external'){
+   const step=narrow?16:8;
+   for(let i=step/2;i<96;i+=step){
+    s+='<path class="diamond" transform="translate('+x(i+.5)+' '+y(v[i])+')" d="M0 -4L4 0L0 4L-4 0Z" stroke="'+color+'" stroke-width="2" fill="white"/>';
+   }
+  }
+  s+='</g>';
  }
  svg.innerHTML=s+'<g id="marker"></g>';
  function select(e){block=Math.max(0,Math.min(95,Math.floor((e.clientX-svg.getBoundingClientRect().left-L)*96/(R-L))));inspect()}
