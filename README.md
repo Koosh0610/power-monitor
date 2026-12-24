@@ -33,6 +33,14 @@ These are scheduled starts. GitHub queues, publication timing and the public fee
 
 The **Scheduled forecasts** view reports MAE, RMSE and signed bias in paise/kWh. Choose a date for its forecast and available actuals. Raw actuals are queried from IEX in the browser for recent days. Use **Historical backtest** to see separate retrospective results. The main 488-day MAE was 41.16, followed by 40.41 on 53 later days. Neither value measures live accuracy. Missing forecasts, delayed previews and reconstructions never enter the scheduled series.
 
+### Recovery for delayed jobs
+
+[Check scheduled updates](https://github.com/Koosh0610/power-monitor/actions/workflows/watch.yml) runs on GitHub-hosted runners. It uses the current IST clock and the published data to decide whether to start the daily forecast or the Pages build. The check can start up to five minutes early and wait for a slot. Later checks catch up on missing work. Active and recent runs suppress duplicate requests. The workflow uses GitHub’s temporary repository token and needs no computer or browser left running.
+
+Morning recovery stops at 09:58 IST. Each forecast still has to finish before 10:00 IST to qualify. The watcher checks for a fresh Pages build from 10:12 and again from 11:42. If tomorrow’s 96 Arborum prices are missing after 10:35, it can retry until 13:00. Pending auction scores get additional checks until 23:15. A visible dashboard polls for updates once a minute during release windows. The time under the chart shows when the build checked Arborum, separately from Arborum’s own issue time.
+
+Both workflows share [GitHub’s scheduler](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), which can delay or drop jobs. To check immediately, select **Run workflow** on **main** in the backup workflow. It checks only the active windows. To refresh the comparison directly at any time, run **Publish market monitor**.
+
 ## DAM display
 
 Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. Select **v1 · 80% range** to toggle shading and the range readout. The lower and upper limits are the tree model’s estimated 10th and 90th percentiles. They may coincide at the ceiling, and the combined ensemble can fall outside these tree estimates. The interval has no guaranteed coverage. The DAM chart, block table, performance panels and CSV exports omit the previous-day comparison. Lagged prices remain model inputs.

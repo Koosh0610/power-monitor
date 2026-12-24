@@ -37,7 +37,7 @@ const Published=(()=>{
   return board
  }
  async function read(){
-  const res=await fetch(url,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const res=await fetch(url+'?minute='+Math.floor(Date.now()/60000),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
   if(!res.ok)throw Error('Shared record unavailable');
   return validate(await res.json())
  }
