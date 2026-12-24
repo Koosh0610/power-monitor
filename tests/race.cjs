@@ -37,3 +37,16 @@ test('a v1-only date cannot enter matched ranking',()=>{
  const b=record(); b.runs[D].score={mae:1};
  a.equal(M.seal(b,query,result,p,{},()=>stamp),false);a.deepEqual(C.results(b.runs).stats,[null,null,null])
 });
+test('daily reconciliation gives all models the same 96 outcomes and preserves prices on retries',()=>{
+ const {update}=require('../tools/daily.cjs');
+ const b={...record(),version:'pair-01',history:{}};
+ a.ok(M.seal(b,query,result,p,{},()=>stamp));const r=b.runs[D],raw=JSON.stringify(r.race.raw);
+ const pack={context:{history:{}}},prior=price(3200).map(x=>[x,1,1,1]);
+ const data={D,dam:{[E.day(D,-1)]:prior},actual:{[D]:prior.slice(1)}};
+ update(b,data,pack,()=>late);a.equal(C.results(b.runs).scored.length,0);
+ data.actual[D]=prior;update(b,data,pack,()=>late);
+ a.equal(C.results(b.runs).scored.length,1);a.equal(r.race.scores[0].mae,r.score.mae);
+ a.equal(JSON.stringify(r.race.raw),raw);
+ const snap=JSON.stringify(r);data.actual[D]=price(2500).map(x=>[x,1,1,1]);
+ update(b,data,pack,()=>late);a.equal(JSON.stringify(r),snap)
+});

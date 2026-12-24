@@ -12,6 +12,14 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 Open [the local site](http://127.0.0.1:8000/) or [the live monitor](https://koosh0610.github.io/power-monitor/). The browser automatically loads the [regional model](docs/model/regional-v1.json.gz) and computes all 96 prices from the available inputs. The compressed file is about 10 MB. It contains the selected LightGBM and transformer weights, upstream coefficients, normalization and calendar data, 305 days of derived matching inputs, and aggregate backtest scores. Raw snapshots, personal browser logs and the full historical forecast archive are excluded.
 
+## Live model comparison
+
+[Performance → Scheduled forecasts](https://koosh0610.github.io/power-monitor/#performance) opens with the comparison. **Gridline v1** is the regional ensemble, **v2** the regional trial 434 LightGBM, and **v3** the ordinary-input Kumo Large blend with two tree fits, similar auctions and daily correction. Choose the delivery date on Forecast to compare quarter-hour curves. Click legend items to hide or show them. The v1 range applies only to its tree component.
+
+The [additional models](docs/model/challengers-v1.json.gz) add about 1.4 MB compressed to the page. JavaScript runs v1, the three new tree fits, matching, blending and correction. The scheduled workflow fetches the pinned NVIDIA checkpoint from Hugging Face and computes the Kumo component on CPU. The browser uses those 96 Kumo values to reproduce the v3 calculation. There is no client installation. [Model definitions and export instructions](tools/RACE.md)
+
+**Export comparison** downloads one row per matched delivery date, including timestamps, errors, bias and RMSE. A pending row has blank scores. A matched date requires all three on-time versions and 96 published clearing prices to enter the ranking. The daily winner has the lowest MAE, with no wins assigned on ties. Performance also shows separate v1 history. The three versions remain fixed during the experiment. The correction learns only from past matched days. Historical v1 backtests and development scores for the two challengers cover different periods and cannot be ranked together.
+
 ## Daily forecast and errors
 
 [Scheduled performance](https://koosh0610.github.io/power-monitor/#performance) · [Data sources](https://koosh0610.github.io/power-monitor/#sources) · [Workflow runs](https://github.com/Koosh0610/power-monitor/actions/workflows/daily.yml)
@@ -27,11 +35,11 @@ The **Scheduled forecasts** view reports MAE, RMSE and signed bias in paise/kWh.
 
 ## DAM display
 
-Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. Select **80% price range** to toggle shading and the range readout. The lower and upper limits are the tree model’s estimated 10th and 90th percentiles. They may coincide at the ceiling, and the combined ensemble can fall outside these tree estimates. The interval has no guaranteed coverage. The DAM chart, block table, performance panels and CSV exports omit the previous-day comparison. Lagged prices remain model inputs.
+Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. Select **v1 · 80% range** to toggle shading and the range readout. The lower and upper limits are the tree model’s estimated 10th and 90th percentiles. They may coincide at the ceiling, and the combined ensemble can fall outside these tree estimates. The interval has no guaranteed coverage. The DAM chart, block table, performance panels and CSV exports omit the previous-day comparison. Lagged prices remain model inputs.
 
-## Three-way comparison
+## Market overlays
 
-Select **Today** or **Tomorrow** in Forecast. The green curve is Gridline, navy is the IEX clearing price and dashed orange is the public [Arborum Labs DAM forecast](https://power.arborum.ai/markets/). All three use the same 96 IST intervals. The legend toggles series and the slider selects a block. Daily MAE uses paise/kWh regardless of display units. A Gridline **Replay** is reconstructed with currently available inputs and can contain revisions. Use Scheduled forecasts for prospective evaluation.
+Select **Today** or **Tomorrow** in Forecast. Green is v1, dotted blue is v2, dashed magenta is v3, navy is the IEX clearing price and dashed orange is the public [Arborum Labs DAM forecast](https://power.arborum.ai/markets/). All curves use the same 96 IST intervals. The legend toggles series and the slider selects a block. Daily MAE uses paise/kWh regardless of display units. A Gridline **Replay** is reconstructed with currently available inputs and can contain revisions. Use Scheduled forecasts for prospective evaluation.
 
 [Publish market monitor](https://github.com/Koosh0610/power-monitor/actions/workflows/monitor.yml) runs on main pushes and at approximately 00:12, 10:12, 11:42 and 16:12 IST. It reads only dates listed as open, today or next on Arborum’s public dashboard. This optional third-party comparison has no role in training, inference or scheduled scoring. It can disappear if access, availability or format changes. The page drops comparisons older than 30 hours. No redistribution license was located. Check with Arborum before further reuse.
 

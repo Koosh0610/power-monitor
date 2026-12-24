@@ -100,7 +100,7 @@ const Race=(()=>{
  }
  function eligible(d,r){
   const q=r?.race;
-  return q?.id===id&&F.onTime(d,r.fetched)&&F.onTime(d,q.fetched)&&r.curve?.length===96&&
+  return q?.id===id&&Number.isFinite(Date.parse(q.fetched))&&Number.isFinite(Date.parse(r.fetched))&&Date.parse(q.fetched)>=Date.parse(r.fetched)&&F.onTime(d,r.fetched)&&F.onTime(d,q.fetched)&&r.curve?.length===96&&
    vector(r.curve.map(a=>a[0]))&&[q.v2,q.v3,q.raw,q.kumo].every(vector)
  }
  function score(r,actual,stamp){
