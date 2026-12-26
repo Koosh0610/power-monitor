@@ -41,6 +41,15 @@ Morning recovery stops at 09:58 IST. Each forecast still has to finish before 10
 
 Both workflows share [GitHub’s scheduler](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), which can delay or drop jobs. To check immediately, select **Run workflow** on **main** in the backup workflow. It checks only the active windows. To refresh the comparison directly at any time, run **Publish market monitor**.
 
+### Independent morning trigger (optional)
+
+A free [cron-job.org](https://cron-job.org/en/) job can dispatch the existing GitHub check without migrating Pages or model inference. This is a setup guide. A scheduler account and a dedicated secret are required.
+
+1. In the external scheduler choose Asia/Kolkata. Run at minutes 15, 30 and 45 of hours 08 and 09 every day. Those six attempts give the 10:00 deadline a buffer. The equivalent cron expression in IST is `15,30,45 8,9 * * *`.
+2. POST to `https://api.github.com/repos/Koosh0610/power-monitor/actions/workflows/watch.yml/dispatches` with JSON body `{"ref":"main"}`.
+3. Set `Content-Type` to `application/json`, `Accept` to `application/vnd.github+json` and `Authorization` to `Bearer <dedicated-token>`. Use a new expiring fine-grained token scoped to this repository with [Actions write access](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event). Keep it only in the scheduler's private configuration. Never include a token in a URL, a public file, or a run log.
+4. Enable failure notifications. Verify that the backup workflow started and that the **daily** branch has a complete triple. A successful POST confirms dispatch only. GitHub runner availability and upstream data can still delay completion.
+
 ## DAM display
 
 Gridline forecasts conventional DAM only. The market view shows 96 quarters of an IST delivery day. The chart, block readout and price CSV show point forecasts. The line switches have no effect on scoring.
@@ -59,7 +68,9 @@ Select **Today** or **Tomorrow** in Forecast. Green is v1, dotted blue is v2, so
 
 [Publish market monitor](https://github.com/Koosh0610/power-monitor/actions/workflows/monitor.yml) runs on main pushes and at approximately 00:12, 10:12, 11:42 and 16:12 IST. It reads only dates listed as open, today or next on Arborum’s public dashboard. This optional third-party comparison has no role in training, inference or scheduled scoring. It can disappear if access, availability or format changes. The page drops comparisons older than 30 hours. No redistribution license was located. Check with Arborum before further reuse.
 
-The build generates temporary public files under docs using `node tools/compare.cjs` and `node tools/recent.cjs`. They are excluded from Git. These commands are optional for local previews. The schedule for issuing Gridline forecasts is independent of this build.
+The Pages build checks the last seven displayed dates. After each delivery’s cutoff it fills missing v2 and v3 curves using the same LightGBM fits and verified Kumo Large checkpoint. The correction uses only matched errors recorded by the original cutoff. The first available comparison is retained across builds while it remains in the rolling feed. Issued forecasts always take priority. A late preview means the build saw no IEX prices at generation time. A replay may use revised inputs. Neither enters the daily issue record, training history or scheduled rankings.
+
+The build generates comparison.json and recent.json under docs. For local previews run `node tools/compare.cjs` and `node tools/recent.cjs` for v1. The two-stage workflow in monitor.yml adds the challengers. Intermediate model inputs stay in temporary runner storage.
 
 ## GitHub Pages
 

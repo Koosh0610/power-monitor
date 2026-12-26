@@ -98,6 +98,12 @@ const Race=(()=>{
   const raw=blend(trees,kumo,matches(p.history,d,rows));
   return {id,v2:trees.v2,v3:correct(raw,d,runs,stamp),raw,kumo}
  }
+ function preview(d,q){
+  if(q?.id!==id||!['Replay','Late preview'].includes(q.type)||!vector(q.v2)||!vector(q.v3))return false;
+  const stamp=Date.parse(q.fetched);
+  return Number.isFinite(stamp)&&stamp>Date.parse(E.day(d,-1)+'T10:00:00+05:30')&&
+   (q.type==='Replay'||E.dateIST(stamp)===E.day(d,-1))
+ }
  function eligible(d,r){
   const q=r?.race;
   return q?.id===id&&Number.isFinite(Date.parse(q.fetched))&&Number.isFinite(Date.parse(r.fetched))&&Date.parse(q.fetched)>=Date.parse(r.fetched)&&F.onTime(d,r.fetched)&&F.onTime(d,q.fetched)&&r.curve?.length===96&&
@@ -127,6 +133,6 @@ const Race=(()=>{
   });
   return {eligibleDays,scored,stats}
  }
- return {id,open,load,predict,matches,blend,residuals,correct,infer,vector,eligible,dayScore,score,results}
+ return {id,open,load,predict,matches,blend,residuals,correct,infer,vector,preview,eligible,dayScore,score,results}
 })();
 if(typeof module!=='undefined')module.exports=Race;

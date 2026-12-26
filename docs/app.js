@@ -31,9 +31,13 @@ async function loadChallengers(){
 function official(d){
  const r=board?.runs[d];return Race.eligible(d,r)?r.race:null
 }
+function supplemental(d){
+ const q=recon[d]?.preview;
+ return Race.preview(d,q)?q:null
+}
 function versions(d){
  const r=official(d);
- return localRace?.date===d&&localRace.verified?localRace:r
+ return localRace?.date===d&&localRace.verified?localRace:r||supplemental(d)
 }
 function compareLocal(data){
  const D=data.D,run=official(D);localRace=null;
@@ -88,7 +92,7 @@ function persistPack(p){
  tx.objectStore('pack').put(p,'model');
  tx.onabort=()=>note('Storage unavailable. Reimport the model next time.');
 }
-function recordFor(d){return issuedRecord(d)||(log[d]?.kind==='pair'?log[d]:null)||replayRecord(d)||log[d]||model?.archive?.[d]}
+function recordFor(d){return issuedRecord(d)||(supplemental(d)?replayRecord(d):null)||(log[d]?.kind==='pair'?log[d]:null)||replayRecord(d)||log[d]||model?.archive?.[d]}
 function dates(){return [...new Set([...Object.keys(model?.archive||{}),...Object.keys(board?.runs||{}),...Object.keys(log),...Object.keys(recon).filter(d=>d<=today())])].sort()}
 function recordData(o,fresh=false){
  if(paired()&&o.regional&&!o.pairRows)o.pairRows=Discovery.make(o,model.context,o.regional).rows;
@@ -162,10 +166,10 @@ const pastWeek=()=>Array.from({length:7},(_,i)=>E.day(today(),i-5));
 const accuracyText=n=>Number.isFinite(n)?n.toFixed(1)+'%':'—';
 function dayComparison(r,arborum){
  const run=r.shared?board?.runs[selected]:null,locked=official(selected);
- const scores=locked?.scores;
+ const scores=locked?.scores,q=locked||supplemental(selected);
  const first=r.kind==='reference'?'Reference':r.type==='Replay'?'v1 replay':r.type==='Issued'?'Gridline v1':'v1 preview';
  const rows=[[first,r.curve.map(x=>x[0]),scores?.[0]||run?.score],
-  ['Gridline v2',locked?.v2,scores?.[1]],['Gridline v3',locked?.v3,scores?.[2]],
+  ['Gridline v2',q?.v2,scores?.[1]],['Gridline v3',q?.v3,scores?.[2]],
   ['Arborum',arborum?.curve]];
  const settled=Race.vector(r.actual);
  const body=rows.map(([name,prices,saved])=>{
@@ -187,7 +191,7 @@ async function monitorData(quick=false){
   return r.json()
  };
  const allowed=pastWeek();
- const [a,g]=await Promise.all([get('comparison').catch(()=>null),quick?null:get('recent').catch(()=>null)]);
+ const [a,g]=await Promise.all([get('comparison').catch(()=>null),quick&&(official(target())||supplemental(target()))?null:get('recent').catch(()=>null)]);
  if(compAt&&Date.now()-Date.parse(compAt)>=30*3600000){comparisons={};compAt=''}
  if(a&&(!compAt||a.checked>compAt)&&Date.now()-Date.parse(a.checked)<30*3600000){
   comparisons={};compAt=a.checked;
@@ -206,7 +210,8 @@ async function monitorData(quick=false){
 function replayRecord(d){
  if(!recon[d]||d>target())return null;
  const actual=cache?.D===d?cache?.actual?.[d]:cache?.dam?.[d];
- return {kind:'pair',type:'Replay',curve:recon[d].curve,actual:E.validDay(actual)?actual.map(x=>x[0]):null}
+ const q=supplemental(d);
+ return {kind:'pair',type:q?.type||'Replay',fetched:q?.fetched,curve:recon[d].curve,actual:E.validDay(actual)?actual.map(x=>x[0]):log[d]?.actual||null}
 }
 function navDate(){
  const week=pastWeek();
@@ -264,11 +269,14 @@ function forecast(){
  const r=recordFor(selected);
  if(!r)return '<section class="card empty first"><h2>'+(busy?'Loading day-ahead prices…':'Waiting for market inputs')+'</h2><p>Regional ensemble · IEX India · 96 delivery blocks</p><a href="#sources">Check data sources →</a></section>';
  const q=versions(selected),a=comparisons[selected];
+ const label=official(selected)?'v1 · v2 · v3 locked by '+stamp(q.fetched):
+  q?((r.shared?'v2 · v3':'v1 · v2 · v3')+' · '+q.type+' · '+stamp(q.fetched)+' · Excluded from live scores'):
+   (r.kind==='pair'?'v1 only':'Fallback')+' · No three-model comparison';
  const key=(k,t,c)=>'<button class="legend" data-key="'+k+'" aria-controls="plot" aria-pressed="'+layer[k]+'"><i class="sw '+c+'"></i>'+t+'<i class="toggle" aria-hidden="true"></i></button>';
- const status=r.type==='Replay'?'Gridline replay · excluded from live MAE':r.type==='Issued'?(r.shared?'v1 issued':'Local forecast')+' · '+stamp(r.fetched):r.type+' · excluded from live MAE';
+ const status=q?.type&&!r.shared?(r.type==='Replay'?'Reconstructed with historical inputs':'Generated after the 10:00 IST cutoff'):r.type==='Replay'?'Gridline replay · excluded from live MAE':r.type==='Issued'?(r.shared?'v1 issued':'Local forecast')+' · '+stamp(r.fetched):r.type+' · excluded from live MAE';
  const facts=r.kind==='pair'?'v1 · Regional ensemble · 50/50':nameOf(r.kind);
  return '<div class="row intro"><div class="tit"><div class="eyebrow">IEX &nbsp; / &nbsp; DAM &nbsp; / &nbsp; India</div><h1>Day-ahead prices</h1></div><button id="export" aria-label="Export selected day as CSV">'+icon('download')+'Export CSV</button></div>'+
- navDate()+(hosted?'<div class="racebar"><span>'+(q?'v1 · v2 · v3 locked by '+stamp(q.fetched):(r.kind==='pair'?'v1 only':'Fallback')+' · No three-model comparison')+'</span><a href="#performance">Compare live scores →</a></div>':'')+'<section class="card mainplot"><div class="plotgrid"><div class="panel">'+
+ navDate()+(hosted?'<div class="racebar"><span>'+label+'</span><a href="#performance">Compare live scores →</a></div>':'')+'<section class="card mainplot"><div class="plotgrid"><div class="panel">'+
  '<div class="row titleline"><div><h2>'+fullName(selected)+'</h2><p>'+status+'</p></div><div class="switch"><button data-unit="m" aria-pressed="'+!perUnit+'">₹/MWh</button><button data-unit="k" aria-pressed="'+perUnit+'">₹/kWh</button></div></div>'+
  '<div class="keys" role="group" aria-label="Toggle chart lines">'+key('forecast',r.kind==='reference'?'Reference':'Gridline v1','')+(q?key('v2','Gridline v2','v2')+key('v3','Gridline v3','v3'):'')+(r.actual?key('actual','IEX actual','actual'):'')+(a?key('external','Arborum','external'):'')+'</div>'+
  '<svg id="plot" class="plot" role="img" tabindex="0" aria-label="Day-ahead prices in '+priceLabel()+'. Use left and right arrows to select a block."></svg>'+
@@ -448,11 +456,11 @@ function download(name,content,type){
 }
 function csv(){
  const r=recordFor(selected);
- const race=official(selected);
+ const race=official(selected)||supplemental(selected);
  const rows=[['delivery_date','block','start_ist','end_ist','forecast_inr_kwh','cap_probability','actual_inr_kwh','run_type','model','saved_utc','tree_inr_kwh','transformer_inr_kwh']];
- if(race)rows[0].push('v2_inr_kwh','v3_inr_kwh','comparison_issued_utc');
+ if(race)rows[0].push('v2_inr_kwh','v3_inr_kwh','comparison_generated_utc','comparison_type');
  const price=v=>v==null?'':(v/1000).toFixed(6);
- r.curve.forEach((q,i)=>rows.push([selected,i+1,E.hm(i),E.hm(i+1),price(q[0]),q[3]??'',price(r.actual?.[i]),r.type,r.kind,r.fetched||'',price(q[4]),price(q[5]),...(race?[price(race.v2[i]),price(race.v3[i]),race.fetched]:[])]));
+ r.curve.forEach((q,i)=>rows.push([selected,i+1,E.hm(i),E.hm(i+1),price(q[0]),q[3]??'',price(r.actual?.[i]),r.type,r.kind,r.fetched||'',price(q[4]),price(q[5]),...(race?[price(race.v2[i]),price(race.v3[i]),race.fetched,race.type||'Issued']:[])]));
  download('gridline-'+selected+'.csv',rows.map(a=>a.join(',')).join('\r\n'),'text/csv')
 }
 view.addEventListener('click',e=>{
@@ -508,7 +516,7 @@ let polling=false;
 async function pollUpdates(){
  if(!hosted||document.hidden||busy||polling)return;
  const now=E.nowIST(),m=60*Number(now.slice(11,13))+Number(now.slice(14,16));
- const D=target(),before=board?.checked,last=compAt;
+ const D=target(),before=board?.checked,last=compAt,preview=supplemental(D)?.fetched;
  if(cache?.D&&cache.D!==D)return refresh();
  const compare=m<60||m>=610&&m<780||m>=970&&m<1050;
  const records=m>=490&&m<615&&!official(D)||m>=940&&m<1350&&!board?.runs[D]?.race?.scores;
@@ -521,7 +529,7 @@ async function pollUpdates(){
    if(cache?.D===D)compareLocal(cache);
    if(board?.runs[D]?.score&&!E.validDay(cache?.actual?.[D]))return refresh()
   }
-  if(last!==compAt||before!==board?.checked)render()
+  if(last!==compAt||before!==board?.checked||preview!==supplemental(D)?.fetched)render()
  }finally{polling=false}
 }
 async function start(){

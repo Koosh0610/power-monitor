@@ -70,3 +70,28 @@ test('daily reconciliation gives all models the same 96 outcomes and preserves p
  const snap=JSON.stringify(r);data.actual[D]=price(2500).map(x=>[x,1,1,1]);
  update(b,data,pack,()=>late);a.equal(JSON.stringify(r),snap)
 });
+test('missed windows allow comparison previews without making a scheduled record',()=>{
+ const {due,previous,infer}=require('../tools/previews.cjs');
+ const b=record(),r=b.runs[D];
+ a.equal(due(D,r,stamp),false);a.equal(due(D,r,late),true);
+ const out=infer(p,{...query,rows},result,b.runs);
+ const preview={...out,id:C.id,type:'Late preview',fetched:late};
+ a.ok(C.preview(D,preview));a.equal(C.eligible(D,{...r,race:preview}),false);
+ a.equal(C.results(b.runs).eligibleDays.length,0);a.equal(r.race,undefined);
+ const item={curve:r.curve,load:1,wind:1,solar:1,preview};
+ a.deepEqual(previous(D,item),item);
+ for(const patch of [{type:'Issued'},{fetched:stamp},{v3:[1]},{v2:price(null)},{fetched:'2026-12-25T06:00:00Z'}]){
+  a.equal(previous(D,{...item,preview:{...preview,...patch}}),undefined)
+ }
+ a.throws(()=>infer(p,query,{...result,delivery:E.day(D,-1)},{}));
+ a.ok(M.seal(b,query,result,p,{},()=>stamp));a.equal(due(D,r,late),false)
+});
+test('replays cannot use corrections that were unavailable at the delivery cutoff',()=>{
+ const {infer}=require('../tools/previews.cjs'),lateRuns={},prior=E.day(D,-1);
+ const groups=Object.fromEntries(Array.from({length:36},(_,i)=>[i,[48,300]]));
+ lateRuns[prior]={race:{id:C.id,scored:late,residuals:groups}};
+ const base=infer(p,query,result,{});
+ a.deepEqual(infer(p,query,result,lateRuns),base);
+ lateRuns[prior].race.scored=stamp;
+ a.notDeepEqual(infer(p,query,result,lateRuns).v3,base.v3)
+});
