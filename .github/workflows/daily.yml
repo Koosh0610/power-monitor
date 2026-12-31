@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Read public issue history
@@ -33,6 +33,8 @@ jobs:
           fi
       - name: Run v1, score completed auctions and prepare identical inputs
         id: issue
+        env:
+          GRIDMAP_API_KEY: ${{ secrets.GRIDMAP_API_KEY }}
         run: |
           result=0
           node tools/daily.cjs "$RUNNER_TEMP/record/monitor.json" "$RUNNER_TEMP/inputs.json" || result=$?
@@ -58,7 +60,7 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub
           key: kumo-regressor-745e0e5d97e4256d
-      - name: Verified Kumo Large forecast and matched lock
+      - name: Verified Kumo Large forecast
         if: steps.issue.outputs.ready == 'yes'
         env:
           HF_HUB_DISABLE_TELEMETRY: '1'
@@ -68,6 +70,11 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
           python -m pip install -r tools/kumo-requirements.txt
           python tools/kumo.py "$RUNNER_TEMP/inputs.json" "$RUNNER_TEMP/output.json"
+      - name: Confirm auction status and lock the matched forecasts
+        if: steps.issue.outputs.ready == 'yes'
+        env:
+          GRIDMAP_API_KEY: ${{ secrets.GRIDMAP_API_KEY }}
+        run: |
           node tools/race.cjs "$RUNNER_TEMP/record/monitor.json" "$RUNNER_TEMP/inputs.json" "$RUNNER_TEMP/output.json"
           cd "$RUNNER_TEMP/record"
           git add -- monitor.json

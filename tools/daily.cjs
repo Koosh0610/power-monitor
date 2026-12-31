@@ -44,8 +44,9 @@ async function main(file){
  const board=fs.existsSync(file)?U.validate(JSON.parse(fs.readFileSync(file))):{version:'pair-01',history:{},runs:{}};
  const pack=weights();
  U.sync(pack,board);
- const data=await F.load(D);
- if(!data.dam)throw Error('Prior auctions unavailable');
+ const needActual=!!board.runs[D]&&!board.runs[D].score||F.onTime(D,now());
+ const data=await require('./gridmap.cjs').load(D,pack,{needActual});
+ if(!data.dam)throw Error('Prior auctions unavailable: '+(data.errors.dam||'missing DAM'));
  let problem;
  if((!board.runs[D]&&!pack.context.history[D])||(!board.runs[D]?.race&&F.onTime(D,now()))){
   try{await L.extend(data,pack,null)}catch(e){problem=e.message}
@@ -63,7 +64,7 @@ async function main(file){
   }catch(e){problem=e.message}
   if(problem)console.warn('Challengers pending:',problem)
  }
- if(problem||data.errors.actual||board.status==='waiting')process.exitCode=2
+ if(problem||(needActual&&data.errors.actual)||board.status==='waiting')process.exitCode=2
 }
 if(require.main===module)main(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1});
 module.exports={weights,update};

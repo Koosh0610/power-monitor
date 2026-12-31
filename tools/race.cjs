@@ -22,7 +22,7 @@ async function main(){
  const [file,input,output]=process.argv.slice(2),read=name=>JSON.parse(fs.readFileSync(name));
  const board=read(file),q=read(input),result=read(output),now=()=>new Date().toISOString();
  assert(F.onTime(q.delivery,now()),'Missed issue window');
- const actual=E.parseMarket(await F.getURL(E.urls(q.delivery).actual));
+ const actual=await require('./gridmap.cjs').recheck(q.delivery);
  assert(seal(board,q,result,weights(),actual,now),'No eligible matched forecast');
  board.checked=board.runs[q.delivery].race.fetched;
  fs.writeFileSync(file,JSON.stringify(board));

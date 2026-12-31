@@ -14,25 +14,48 @@ function previous(d,r){
  return {curve:r.curve,load:r.load,wind:r.wind,solar:r.solar,
   preview:{id:q.id,type:q.type,fetched:q.fetched,v2:q.v2,v3:q.v3}}
 }
+async function latest(D,board,collect){
+ const pack=require('./daily.cjs').weights();
+ require('../docs/public.js').sync(pack,board);
+ const o=await require('./gridmap.cjs').load(D,pack,{needActual:false});
+ await require('../docs/live.js').extend(o,pack,null);
+ const rows=o.pairRows,{curve}=require('../docs/pair.js').infer(pack,rows);
+ const [load,wind,solar]=Array.from(rows[0].slice(113,116));
+ collect(D,rows,board);
+ return {curve:curve.map(q=>q.map(v=>+v.toFixed(6))),load,wind,solar}
+}
 async function prepare(file){
  const now=new Date().toISOString(),jobs=[],replays={},inputs={};
  let runs={};
- try{
-  const old=await F.getURL('https://koosh0610.github.io/power-monitor/recent.json?at='+Date.now());
-  for(let n=-5;n<=1;n++){
-   const d=E.day(E.dateIST(),n),saved=previous(d,old.replays?.[d]);
-   if(saved)replays[d]=saved
-  }
- }catch(e){console.warn('Could not load previous previews',e.message)}
- const fresh=await build((d,rows,board)=>{
+ // Carry forward the first validated replay. The daily branch stores
+ // recovered previews separately from the on-time forecast ledger.
+ for(const url of ['https://koosh0610.github.io/power-monitor/recent.json?at='+Date.now(),
+                   'https://raw.githubusercontent.com/Koosh0610/power-monitor/daily/recent.json']){
+  try{
+   const old=await F.getURL(url);
+   for(let n=-5;n<=1;n++){
+    const d=E.day(E.dateIST(),n),saved=previous(d,old.replays?.[d]);
+    if(saved&&!replays[d])replays[d]=saved
+   }
+  }catch(e){console.warn('Previous preview source unavailable',e.message)}
+ }
+ const collect=(d,rows,board)=>{
   runs=board?.runs||{};
   if(due(d,runs[d],now)&&!replays[d])inputs[d]=rows.map(x=>Array.from(x))
- }).catch(e=>{console.warn('Recent market data unavailable',e.message);return {}});
+ };
+ const fresh=await build(collect).catch(e=>{console.warn('Recent market data unavailable',e.message);return {}});
+ const target=E.day(E.dateIST(),1);
+ if(process.env.GRIDMAP_API_KEY&&!fresh[target]&&!replays[target]&&due(target,runs[target],now)){
+  try{
+   const board=await require('../docs/public.js').read();
+   if(due(target,board.runs[target],now))fresh[target]=await latest(target,board,collect)
+  }catch(e){console.warn('Supplemental market data unavailable',e.message)}
+ }
  for(const d of Object.keys(fresh).sort().reverse()){
   if(!replays[d]||C.eligible(d,runs[d]))replays[d]=fresh[d];
   if(inputs[d])jobs.push({delivery:d,rows:inputs[d]})
  }
- if(!Object.keys(replays).length)throw Error('No recent curves available');
+ if(!Object.keys(replays).length)console.warn('No independent replays available. Scheduled forecasts remain on the daily branch.');
  fs.writeFileSync(output,JSON.stringify({checked:now,replays}));
  // Only historical, on-time corrections are eligible. Keep the inputs off Pages.
  if(jobs.length)fs.writeFileSync(file,JSON.stringify({jobs,runs}));

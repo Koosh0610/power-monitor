@@ -59,7 +59,9 @@ function parseWeather(D,json){
 function validDay(v,n=96){return v?.length===96&&Array.from({length:n},(_,i)=>v[i]).every(a=>Array.isArray(a)&&a.length===4&&a.every(f=>Number.isFinite(f)&&f>=0))}
 function prepare(D,dam,rtm,wx){
  const days=Array.from({length:28},(_,i)=>dam[day(D,-1-i)]);
- assert(days.every(x=>validDay(x)),'Need 28 complete DAM days');
+ // Only prices are consumed beyond the first week. Never synthesize bids or volumes.
+ const priceDay=x=>x?.length===96&&Array.from(x).every(a=>Array.isArray(a)&&a.length===1&&Number.isFinite(a[0])&&a[0]>=0&&a[0]<=10000);
+ assert(days.every((x,i)=>validDay(x)||(i>=7&&priceDay(x))),'Need 28 complete DAM days');
  const d1=days[0],rt1=rtm?.[day(D,-1)],rt2=rtm?.[day(D,-2)];
  const hasR=validDay(rt1,32)&&validDay(rt2), w=wx?.[D],pw=wx?.[day(D,-1)];
  const hasW=w?.length===96&&pw?.length===96;

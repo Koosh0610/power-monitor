@@ -88,6 +88,12 @@ The feature builder uses 300 prior days of same-block comparisons and up to 180 
 
 The hosted model starts with a frozen set of matching vectors. The public daily record extends it as new data arrives. The browser also saves new inputs in IndexedDB and can recover up to 14 missed days. Longer gaps or dates beyond the included calendar require refreshing the historical inputs. A missing report triggers a warning and the public site can show a same-block reference from one, two and seven days earlier. Only complete regional forecasts count. The separate offline build also contains smaller portable fallback models.
 
+## Scheduled market data
+
+GitHub Actions uses the public IEX feeds first. If they are unavailable, the collection steps can use the free [GridMap API](https://gridmap.in/docs/iex-dam-list) with the repository secret `GRIDMAP_API_KEY`. The browser continues to use public feeds. No key is included in Pages.
+
+The fallback reads seven complete DAM days and two RTM dates. For lags 8–28 the model only needs prices, recovered from the existing matching history. Missing inputs prevent issuance. The issue and lock steps check that the target auction is still uncleared. Delayed results are scored on a later run. The separate `daily/recent.json` recovery file can supply labeled replays and never enters scheduled scoring.
+
 ## What updates at runtime
 
 | Request | Input used | Handling |
