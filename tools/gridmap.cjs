@@ -42,16 +42,31 @@ function history(dam,D,context){
  }
  return dam
 }
-async function auction(D,key=process.env.GRIDMAP_API_KEY,fetcher=fetch){
+// Issuance guard only. The free plan reports the auction state but does
+// not serve the next delivery day's prices until the IST date rolls over.
+async function auction(D,fetcher=fetch){
  const meta=await get('meta/?section=markets',null,fetcher);
  const c=meta.markets?.find(x=>x.alias==='dam')?.coverage;
  check(c?.current_date_ist===E.day(D,-1),'stale market status');
  // A failed or empty list request is never evidence of an uncleared auction.
- if(c.is_next_day_delivery_cleared===false&&c.latest_date===c.current_date_ist)return {};
- check(c.is_next_day_delivery_cleared===true&&c.latest_date===D,'ambiguous auction status');
- const actual=await list('dam',D,D,key,fetcher);
- check(E.validDay(actual[D]),'incomplete actuals');
- return actual
+ check(c.is_next_day_delivery_cleared===false&&c.latest_date===c.current_date_ist,'auction cleared or status ambiguous');
+ return {}
+}
+async function settlement(D,key=process.env.GRIDMAP_API_KEY,fetcher=fetch){
+ // Settlement needs neither RTM nor weather, particularly before 08:00 IST.
+ const urls=E.urls(D),o={D,errors:{}},date=n=>E.day(D,-n);
+ await Promise.all(['dam','actual'].map(async k=>{
+  try{o[k]=E.parseMarket(await F.getURL(urls[k]))}
+  catch(e){o.errors[k]=e.message}
+ }));
+ if(!E.validDay(o.dam?.[date(1)])||!E.validDay(o.dam?.[date(2)])){
+  check(key,'missing settlement key');
+  const dam=await list('dam',date(4),date(1),key,fetcher);
+  check(E.validDay(dam[date(1)])&&E.validDay(dam[date(2)]),'incomplete settlement prices');
+  o.dam=dam;delete o.errors.dam;
+  console.log('GridMap settlement prices through',date(1))
+ }
+ return o
 }
 async function load(D,pack,{key=process.env.GRIDMAP_API_KEY,fetcher=fetch,direct=F.load,needActual=true}={}){
  const o=await direct(D);
@@ -73,7 +88,7 @@ async function load(D,pack,{key=process.env.GRIDMAP_API_KEY,fetcher=fetch,direct
   }catch(e){o.errors.rtm=e.message;console.warn(e.message)}
  }
  if(!o.actual&&needActual){
-  try{o.actual=await auction(D,key,fetcher);o.actualTime=stamp();delete o.errors.actual}
+  try{o.actual=await auction(D,fetcher);o.actualTime=stamp();delete o.errors.actual}
   catch(e){o.errors.actual=e.message;console.warn(e.message)}
  }
  o.fetched=stamp();
@@ -83,4 +98,4 @@ async function recheck(D){
  try{return E.parseMarket(await F.getURL(E.urls(D).actual))}
  catch(e){if(!process.env.GRIDMAP_API_KEY)throw e;return auction(D)}
 }
-module.exports={decode,history,load,auction,recheck};
+module.exports={decode,history,load,auction,recheck,settlement};

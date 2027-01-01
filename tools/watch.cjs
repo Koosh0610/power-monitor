@@ -3,6 +3,7 @@
 const E=require('../docs/engine.js'), Race=require('../docs/race.js');
 const minute=60000;
 const schedules=[
+ ['daily','settle',[10,40,70],450],           // 00:10, 00:40, 01:10 IST, catch up until 07:30
  ['daily','issue',[495,525,555,575],598],       // 08:15 to 09:58
  ['daily','score',[945,1065,1245],1395],        // 15:45 to 23:15
  ['monitor','pages',[12],90],
@@ -24,9 +25,10 @@ function slots(ms){
 function needed(task,data,now){
  const {kind,at,delivery}=task,run=data?.runs?.[delivery],checked=Date.parse(data?.checked);
  if(kind==='issue')return !Race.eligible(delivery,run);
- if(kind==='score'){
+ if(kind==='score'||kind==='settle'){
   if(!data?.runs)return true;
-  const pending=Object.entries(data.runs).some(([d,r])=>d<=delivery&&d>=E.day(delivery,-27)&&(!r.score||(Race.eligible(d,r)&&!r.race.scores)));
+  const last=kind==='settle'?E.day(delivery,-1):delivery;
+  const pending=Object.entries(data.runs).some(([d,r])=>d<=last&&d>=E.day(delivery,-27)&&(!r.score||(Race.eligible(d,r)&&!r.race.scores)));
   return pending&&!(checked>=at&&now-checked<25*minute)
  }
  if(!(checked>=at))return true;

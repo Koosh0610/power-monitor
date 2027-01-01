@@ -44,16 +44,23 @@ async function main(file){
  const board=fs.existsSync(file)?U.validate(JSON.parse(fs.readFileSync(file))):{version:'pair-01',history:{},runs:{}};
  const pack=weights();
  U.sync(pack,board);
- const needActual=!!board.runs[D]&&!board.runs[D].score||F.onTime(D,now());
- const data=await require('./gridmap.cjs').load(D,pack,{needActual});
+ const issuing=F.onTime(D,now());
+ const build=!board.runs[D]&&!pack.context.history[D]&&E.nowIST().slice(11,16)>='08:00';
+ const market=require('./gridmap.cjs');
+ const data=issuing||build?await market.load(D,pack,{needActual:issuing}):await market.settlement(D);
  if(!data.dam)throw Error('Prior auctions unavailable: '+(data.errors.dam||'missing DAM'));
  let problem;
- if((!board.runs[D]&&!pack.context.history[D])||(!board.runs[D]?.race&&F.onTime(D,now()))){
+ if(build||(!board.runs[D]?.race&&issuing)){
   try{await L.extend(data,pack,null)}catch(e){problem=e.message}
  }
  data.fetched=now();
  if(E.day(E.dateIST(),1)!==D)throw Error('Date changed');
  update(board,data,pack,now);
+ if(!issuing&&board.runs[D]&&!board.runs[D].score){
+  console.log('Pending IEX prices for',D,'— retry after midnight IST using delivery-day history');
+ }
+ const today=E.day(D,-1);
+ if(board.runs[today]&&!board.runs[today].score)problem='Delivery-day result still missing for '+today;
  console.log({delivery:D,status:board.status,checked:board.checked,scored:Object.values(board.runs).filter(r=>r.score).length,missing:Object.keys(data.errors),problem});
  fs.writeFileSync(file,JSON.stringify(board));
  if(process.argv[3]&&F.onTime(D,now())&&!board.runs[D]?.race){
@@ -64,7 +71,7 @@ async function main(file){
   }catch(e){problem=e.message}
   if(problem)console.warn('Challengers pending:',problem)
  }
- if(problem||(needActual&&data.errors.actual)||board.status==='waiting')process.exitCode=2
+ if(problem||(issuing&&data.errors.actual)||board.status==='waiting')process.exitCode=2
 }
 if(require.main===module)main(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1});
 module.exports={weights,update};
